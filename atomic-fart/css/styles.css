@@ -11,6 +11,7 @@ body[data-variant="squeak"] { --accent: #ffe14a; --glow: rgba(255, 225, 74, 0.45
 body[data-variant="rip"] { --accent: #ff8a3d; --glow: rgba(255, 138, 61, 0.42); }
 body[data-variant="wet"] { --accent: #5eefd8; --glow: rgba(94, 239, 216, 0.38); }
 body[data-variant="drone"] { --accent: #f0c27a; --glow: rgba(240, 194, 122, 0.4); }
+body[data-variant="uturn"] { --accent: #8ec5ff; --glow: rgba(142, 197, 255, 0.45); }
 body[data-variant="toot"] { --accent: #ffb7d5; --glow: rgba(255, 183, 213, 0.42); }
 body[data-variant="boom"] { --accent: #ffd15c; --glow: rgba(255, 209, 92, 0.5); }
 body[data-variant="motor"] { --accent: #b6ee78; --glow: rgba(182, 238, 120, 0.4); }

@@ -1,4 +1,4 @@
-// Atomic Fart — eight noises synthesized with the Web Audio API.
+// Atomic Fart — nine noises synthesized with the Web Audio API.
 // No samples, no network, no accounts.
 
 (function () {
@@ -32,6 +32,13 @@
       blurb: "it sits down and stays",
       word: "brrrrr",
       play: playDrone,
+    },
+    {
+      id: "uturn",
+      name: "U-Turn",
+      blurb: "down, around, and back",
+      word: "nyooorp",
+      play: playUTurn,
     },
     {
       id: "toot",
@@ -153,84 +160,142 @@
     return cursor;
   }
 
-  function playSqueak(ctx, dest, t) {
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(1100, t);
-    osc.frequency.exponentialRampToValueAtTime(3100, t + 0.08);
-    osc.frequency.exponentialRampToValueAtTime(1700, t + 0.18);
-    const gain = ctx.createGain();
-    envPeak(gain.gain, t, 0.4, 0.008, 0.1, 0.08);
-    osc.connect(gain).connect(dest);
-    osc.start(t);
-    osc.stop(t + 0.22);
+  function glide(param, t, points) {
+    param.setValueAtTime(Math.max(points[0][1], 30), t + points[0][0]);
+    for (let i = 1; i < points.length; i++) {
+      const when = t + points[i][0];
+      if (when <= t + points[i - 1][0] + 0.004) continue;
+      param.exponentialRampToValueAtTime(Math.max(points[i][1], 30), when);
+    }
+  }
 
-    const over = ctx.createOscillator();
-    over.type = "triangle";
-    over.frequency.setValueAtTime(2200, t);
-    over.frequency.exponentialRampToValueAtTime(3900, t + 0.1);
-    const overGain = ctx.createGain();
-    envPeak(overGain.gain, t, 0.07, 0.01, 0, 0.1);
-    over.connect(overGain).connect(dest);
-    over.start(t);
-    over.stop(t + 0.16);
+  function makeFlutter(ctx, t, stop, rate, depth, base) {
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(base, t);
+    const lfo = ctx.createOscillator();
+    lfo.type = "square";
+    lfo.frequency.setValueAtTime(rate, t);
+    const depthNode = ctx.createGain();
+    depthNode.gain.setValueAtTime(depth, t);
+    lfo.connect(depthNode).connect(gain.gain);
+    lfo.start(t);
+    lfo.stop(stop);
+    return gain;
+  }
+
+  // Resonant noise plus a flap. That is the fart, as opposed to a beep.
+  function braap(ctx, dest, t, seed, spec) {
+    const dur = spec.dur;
+    const stop = t + dur;
+    const src = noise(ctx, dur + 0.08, seed || 1, spec.noise || "brown");
+    const filter = ctx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.Q.value = spec.q == null ? 8 : spec.q;
+    glide(filter.frequency, t, spec.curve);
+    const makeup = ctx.createGain();
+    makeup.gain.value = spec.makeup == null ? 3.6 : spec.makeup;
+    const flutter = makeFlutter(
+      ctx,
+      t,
+      stop + 0.06,
+      spec.flutter || 16,
+      spec.depth == null ? 0.32 : spec.depth,
+      spec.base == null ? 0.46 : spec.base
+    );
+    const amp = ctx.createGain();
+    const attack = spec.attack == null ? 0.012 : spec.attack;
+    const release = spec.release == null ? 0.09 : spec.release;
+    envPeak(amp.gain, t, spec.gain == null ? 0.72 : spec.gain, attack, Math.max(dur - attack - release, 0.01), release);
+    src.connect(filter).connect(makeup).connect(flutter).connect(amp).connect(dest);
+    src.start(t);
+    src.stop(stop + 0.03);
+
+    const toneGainAmount = spec.toneGain == null ? 0.1 : spec.toneGain;
+    if (toneGainAmount > 0) {
+      const osc = ctx.createOscillator();
+      osc.type = spec.wave || "sawtooth";
+      const ratio = spec.toneRatio == null ? 0.48 : spec.toneRatio;
+      glide(osc.frequency, t, spec.curve.map((point) => [point[0], Math.max(35, point[1] * ratio)]));
+      const toneGain = ctx.createGain();
+      toneGain.gain.value = toneGainAmount;
+      const lowpass = ctx.createBiquadFilter();
+      lowpass.type = "lowpass";
+      lowpass.frequency.value = spec.toneCut == null ? 650 : spec.toneCut;
+      osc.connect(lowpass).connect(toneGain).connect(flutter);
+      osc.start(t);
+      osc.stop(stop);
+    }
+  }
+
+  function playSqueak(ctx, dest, t, seed) {
+    braap(ctx, dest, t, seed, {
+      dur: 0.3,
+      q: 4.5,
+      flutter: 36,
+      depth: 0.2,
+      base: 0.5,
+      gain: 0.55,
+      noise: "white",
+      makeup: 2.8,
+      curve: [[0, 880], [0.12, 1960], [0.26, 1320]],
+      toneGain: 0.05,
+      toneRatio: 0.72,
+      toneCut: 2400,
+      wave: "triangle",
+    });
   }
 
   function playRip(ctx, dest, t, seed) {
-    const src = noise(ctx, 0.42, seed, "white");
-    const filter = ctx.createBiquadFilter();
-    filter.type = "highpass";
-    filter.frequency.value = 1400;
-    filter.Q.value = 0.7;
-    const gain = ctx.createGain();
-    pulseGain(gain.gain, t, [
-      [0.0, 0.01, 0.03],
-      [0.06, 0.008, 0.025],
-      [0.11, 0.008, 0.03],
-      [0.17, 0.01, 0.04],
-      [0.24, 0.008, 0.03],
-      [0.31, 0.01, 0.05],
-    ], 0.55, 0.02);
-    src.connect(filter).connect(gain).connect(dest);
-    src.start(t);
-    src.stop(t + 0.42);
+    const rips = [
+      [0.0, 1500, 860],
+      [0.13, 1240, 700],
+      [0.26, 980, 560],
+      [0.4, 800, 440],
+    ];
+    for (let i = 0; i < rips.length; i++) {
+      braap(ctx, dest, t + rips[i][0], seed + i * 19, {
+        dur: 0.12,
+        q: 7,
+        flutter: 30,
+        depth: 0.16,
+        base: 0.55,
+        gain: 0.5,
+        noise: "white",
+        attack: 0.006,
+        release: 0.035,
+        curve: [[0, rips[i][1]], [0.09, rips[i][2]]],
+        toneGain: 0.07,
+      });
+    }
   }
 
-  function playWet(ctx, dest, t) {
-    const bubbles = [
-      [0.0, 320],
-      [0.09, 540],
-      [0.16, 280],
-      [0.24, 760],
-      [0.34, 410],
-      [0.43, 240],
-      [0.53, 680],
-      [0.62, 360],
-    ];
+  function playWet(ctx, dest, t, seed) {
+    braap(ctx, dest, t, seed, {
+      dur: 0.74,
+      q: 4.2,
+      flutter: 7.5,
+      depth: 0.3,
+      base: 0.4,
+      gain: 0.5,
+      noise: "brown",
+      curve: [[0, 340], [0.32, 210], [0.62, 300]],
+      toneGain: 0.14,
+      toneRatio: 0.62,
+    });
+    const bubbles = [[0.04, 230], [0.16, 300], [0.3, 180], [0.46, 270], [0.6, 210]];
     for (let i = 0; i < bubbles.length; i++) {
-      const offset = bubbles[i][0];
+      const when = t + bubbles[i][0];
       const freq = bubbles[i][1];
-      const when = t + offset;
       const osc = ctx.createOscillator();
       osc.type = "sine";
       osc.frequency.setValueAtTime(freq, when);
-      osc.frequency.exponentialRampToValueAtTime(freq * 1.65, when + 0.045);
+      osc.frequency.exponentialRampToValueAtTime(freq * 1.5, when + 0.04);
       const gain = ctx.createGain();
-      envPeak(gain.gain, when, 0.36, 0.006, 0, 0.05);
+      envPeak(gain.gain, when, 0.2, 0.005, 0, 0.045);
       osc.connect(gain).connect(dest);
       osc.start(when);
-      osc.stop(when + 0.08);
+      osc.stop(when + 0.07);
     }
-    const gurgle = ctx.createOscillator();
-    gurgle.type = "sine";
-    gurgle.frequency.setValueAtTime(210, t);
-    gurgle.frequency.linearRampToValueAtTime(340, t + 0.22);
-    gurgle.frequency.linearRampToValueAtTime(180, t + 0.48);
-    const gurgleGain = ctx.createGain();
-    envPeak(gurgleGain.gain, t, 0.16, 0.03, 0.22, 0.18);
-    gurgle.connect(gurgleGain).connect(dest);
-    gurgle.start(t);
-    gurgle.stop(t + 0.5);
   }
 
   function playDrone(ctx, dest, t, seed) {
@@ -259,56 +324,81 @@
     bed.stop(t + 2.2);
   }
 
-  function playToot(ctx, dest, t) {
-    const osc = ctx.createOscillator();
-    osc.type = "sine";
-    osc.frequency.setValueAtTime(494, t);
-    const gain = ctx.createGain();
-    envPeak(gain.gain, t, 0.42, 0.006, 0.04, 0.07);
-    osc.connect(gain).connect(dest);
-    osc.start(t);
-    osc.stop(t + 0.15);
+  function playUTurn(ctx, dest, t, seed) {
+    braap(ctx, dest, t, seed, {
+      dur: 1.42,
+      q: 9,
+      flutter: 6,
+      depth: 0.36,
+      base: 0.4,
+      gain: 0.82,
+      makeup: 4.2,
+      noise: "brown",
+      attack: 0.03,
+      release: 0.16,
+      curve: [[0, 250], [0.62, 52], [1.22, 230]],
+      toneGain: 0.16,
+      toneRatio: 0.55,
+    });
+  }
+
+  function playToot(ctx, dest, t, seed) {
+    braap(ctx, dest, t, seed, {
+      dur: 0.15,
+      q: 12,
+      flutter: 18,
+      depth: 0.14,
+      base: 0.58,
+      gain: 0.48,
+      attack: 0.006,
+      release: 0.04,
+      curve: [[0, 780], [0.1, 520]],
+      toneGain: 0.08,
+    });
   }
 
   function playBoom(ctx, dest, t, seed) {
     const body = ctx.createOscillator();
     body.type = "sine";
-    body.frequency.setValueAtTime(170, t);
-    body.frequency.exponentialRampToValueAtTime(32, t + 0.62);
+    body.frequency.setValueAtTime(150, t);
+    body.frequency.exponentialRampToValueAtTime(30, t + 0.55);
     const bodyGain = ctx.createGain();
-    envPeak(bodyGain.gain, t, 0.46, 0.008, 0.12, 0.7);
+    envPeak(bodyGain.gain, t, 0.34, 0.006, 0.05, 0.28);
     body.connect(bodyGain).connect(dest);
     body.start(t);
-    body.stop(t + 1.1);
+    body.stop(t + 0.75);
 
     const sub = ctx.createOscillator();
     sub.type = "sine";
-    sub.frequency.setValueAtTime(82, t);
-    sub.frequency.exponentialRampToValueAtTime(24, t + 0.7);
+    sub.frequency.setValueAtTime(74, t);
+    sub.frequency.exponentialRampToValueAtTime(24, t + 0.6);
     const subGain = ctx.createGain();
-    envPeak(subGain.gain, t, 0.28, 0.01, 0.2, 0.75);
+    envPeak(subGain.gain, t, 0.22, 0.008, 0.04, 0.24);
     sub.connect(subGain).connect(dest);
     sub.start(t);
-    sub.stop(t + 1.15);
+    sub.stop(t + 0.72);
 
-    const crack = noise(ctx, 0.48, seed, "white");
-    const lowpass = ctx.createBiquadFilter();
-    lowpass.type = "lowpass";
-    lowpass.frequency.setValueAtTime(2000, t);
-    lowpass.frequency.exponentialRampToValueAtTime(120, t + 0.36);
-    const crackGain = ctx.createGain();
-    envPeak(crackGain.gain, t, 0.32, 0.004, 0, 0.22);
-    crack.connect(lowpass).connect(crackGain).connect(dest);
-    crack.start(t);
-    crack.stop(t + 0.46);
+    braap(ctx, dest, t, seed, {
+      dur: 0.42,
+      q: 6,
+      flutter: 14,
+      depth: 0.26,
+      base: 0.42,
+      gain: 0.46,
+      attack: 0.004,
+      release: 0.1,
+      curve: [[0, 220], [0.16, 70], [0.34, 46]],
+      toneGain: 0.06,
+      toneRatio: 0.4,
+    });
   }
 
   function playMotor(ctx, dest, t, seed) {
     const src = noise(ctx, 1.08, seed, "brown");
     const filter = ctx.createBiquadFilter();
     filter.type = "bandpass";
-    filter.frequency.value = 480;
-    filter.Q.value = 1.5;
+    filter.frequency.value = 210;
+    filter.Q.value = 6;
     const flap = ctx.createGain();
     const pulses = [];
     for (let i = 0; i < 16; i++) pulses.push([0.02 + i * 0.06, 0.012, 0.028]);
@@ -317,49 +407,35 @@
       flap.gain.exponentialRampToValueAtTime(0.0001, t + 1.05);
     }
     const makeup = ctx.createGain();
-    makeup.gain.value = 2.2;
+    makeup.gain.value = 3.1;
     src.connect(filter).connect(flap).connect(makeup).connect(dest);
     src.start(t);
     src.stop(t + 1.08);
 
     const buzz = ctx.createOscillator();
-    buzz.type = "square";
-    buzz.frequency.value = 55;
+    buzz.type = "sawtooth";
+    buzz.frequency.value = 72;
     const buzzGain = ctx.createGain();
-    buzzGain.gain.value = 0.04;
+    buzzGain.gain.value = 0.07;
     buzz.connect(buzzGain).connect(flap);
     buzz.start(t);
     buzz.stop(t + 1.05);
   }
 
   function playRaspberry(ctx, dest, t, seed) {
-    const src = noise(ctx, 0.74, seed, "white");
-    const filter = ctx.createBiquadFilter();
-    filter.type = "bandpass";
-    filter.Q.value = 0.85;
-    filter.frequency.setValueAtTime(680, t);
-    for (let i = 0; i < 12; i++) {
-      const when = t + 0.045 + i * 0.05;
-      filter.frequency.linearRampToValueAtTime(i % 2 === 0 ? 1550 : 480, when);
-    }
-    const gain = ctx.createGain();
-    envPeak(gain.gain, t, 0.55, 0.02, 0.4, 0.2);
-    src.connect(filter).connect(gain).connect(dest);
-    src.start(t);
-    src.stop(t + 0.74);
-
-    const buzz = ctx.createOscillator();
-    buzz.type = "sawtooth";
-    buzz.frequency.setValueAtTime(148, t);
-    buzz.frequency.exponentialRampToValueAtTime(76, t + 0.66);
-    const buzzGain = ctx.createGain();
-    buzzGain.gain.value = 0.055;
-    const lowpass = ctx.createBiquadFilter();
-    lowpass.type = "lowpass";
-    lowpass.frequency.value = 400;
-    buzz.connect(lowpass).connect(buzzGain).connect(dest);
-    buzz.start(t);
-    buzz.stop(t + 0.7);
+    braap(ctx, dest, t, seed, {
+      dur: 0.82,
+      q: 5,
+      flutter: 19,
+      depth: 0.4,
+      base: 0.28,
+      gain: 0.74,
+      makeup: 4.4,
+      noise: "white",
+      curve: [[0, 520], [0.68, 140]],
+      toneGain: 0.09,
+      toneRatio: 0.42,
+    });
   }
 
   function ensureAudio() {
