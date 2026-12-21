@@ -147,6 +147,13 @@ def _abbreviate(text: str, max_chars: int) -> str:
     return text[:room].rstrip() + suffix
 
 
+def _eta_text(departure: Departure) -> str:
+    """Minutes remaining, or ``ARR`` once the prediction is at 0."""
+    if departure.minutes <= 0:
+        return "ARR"
+    return str(departure.minutes)
+
+
 def _status_color(status: str) -> RGB:
     """Amber for a degraded-but-showing board, red when data cannot be reached."""
     if status == "RATE LIMIT":
@@ -222,7 +229,7 @@ def _render_compact(
         tag = "I" if dep.direction == "Inbound" else "O"
         matrix.draw_text(0, y, tag, line_color)
         matrix.draw_text(2 * CELL_WIDTH, y, _abbreviate(dep.destination, dest_chars), WHITE)
-        matrix.draw_text_right(right_x, y, str(dep.minutes), AMBER)
+        matrix.draw_text_right(right_x, y, _eta_text(dep), AMBER)
 
 
 def _render_sections(
@@ -250,7 +257,7 @@ def _render_sections(
             row += 1
             y = row * CELL_HEIGHT
             matrix.draw_text(0, y, _abbreviate(dep.destination, dest_chars), WHITE)
-            matrix.draw_text_right(right_x, y, str(dep.minutes), AMBER)
+            matrix.draw_text_right(right_x, y, _eta_text(dep), AMBER)
         return row + 1
 
     next_row = draw_section(2, "INBOUND", inbound)
