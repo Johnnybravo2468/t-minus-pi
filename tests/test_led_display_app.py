@@ -3,6 +3,7 @@
 import asyncio
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+from time import monotonic
 from zoneinfo import ZoneInfo
 
 import src.led_display_app as app
@@ -242,6 +243,70 @@ def test_drop_privileges_flag_opts_in(monkeypatch):
     )
     _make_display(args)
     assert FakeMatrix.last_instance.options.drop_privileges is True
+
+
+def _fenway_manager():
+    from src.station_manager import StationManager
+
+    return StationManager([
+        RouteConfig(
+            id="Green-D:place-fenwy",
+            type="subway",
+            route_id="Green-D",
+            stop_id="place-fenwy",
+            name="Fenway",
+        )
+    ])
+
+
+def _canvas_has_color(canvas, color):
+    return color in canvas.pixels.values()
+
+
+def test_preview_frame_does_not_draw_the_departure_board():
+    from src.arrival_animation import ArrivalCue
+    from src.led_matrix import CYAN
+
+    display = RaspberryPiLEDDisplay(backend=(FakeMatrix, FakeOptions))
+    app._LAST_HEADER = "Fenway (D)"
+    app._LAST_LINE_HINT = "GREEN-D"
+    app._LAST_DEPARTURES = _departures()
+    app._ANIMATOR.current = ArrivalCue("Inbound", "", False, GREEN, preview=True)
+    app._ANIMATOR._arm_duration()
+    app._ANIMATOR._started = monotonic()
+    app._ANIMATOR.duration = 5.0
+
+    try:
+        app._draw_board(display, _fenway_manager())
+        shown = FakeMatrix.last_instance.canvases[0]
+        assert app._ANIMATOR.playing is True
+        assert _canvas_has_color(shown, CYAN) is False
+    finally:
+        app._ANIMATOR.cancel()
+
+
+def test_board_returns_as_soon_as_the_animation_ends():
+    from src.arrival_animation import ArrivalCue
+    from src.led_matrix import CYAN
+
+    display = RaspberryPiLEDDisplay(backend=(FakeMatrix, FakeOptions))
+    app._LAST_HEADER = "Fenway (D)"
+    app._LAST_LINE_HINT = "GREEN-D"
+    app._LAST_DEPARTURES = _departures()
+    app._ANIMATOR.current = ArrivalCue("Inbound", "", False, GREEN, preview=True)
+    app._ANIMATOR._arm_duration()
+    app._ANIMATOR._started = 0.0
+    app._ANIMATOR.duration = 0.0
+
+    try:
+        app._draw_board(display, _fenway_manager())
+        assert app._ANIMATOR.playing is False
+        # Preview frames have no section labels. The restored board draws INBOUND.
+        board = FakeMatrix.last_instance.canvases[1]
+        assert FakeMatrix.last_instance.swap_count == 2
+        assert _canvas_has_color(board, CYAN)
+    finally:
+        app._ANIMATOR.cancel()
 
 
 def test_build_board_matches_display_size_and_draws():

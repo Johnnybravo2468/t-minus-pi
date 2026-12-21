@@ -377,9 +377,11 @@ def _draw_board(display: RaspberryPiLEDDisplay, manager: StationManager) -> None
             line_color=board_color(_LAST_LINE_HINT, _LAST_DEPARTURES),
         )
         display.render(matrix)
-        _ANIMATOR.tick()
-        _publish_phone(manager)
-        return
+        if _ANIMATOR.tick():
+            _publish_phone(manager)
+            return
+        # The last pixel has left. Put the departure board back immediately
+        # instead of waiting for the next 15-second refresh.
     display.render(
         build_board(
             display,
@@ -520,8 +522,9 @@ async def _run_loop(args: argparse.Namespace) -> None:
                     await refresh()
                     next_refresh = monotonic() + args.interval
                 continue
+            was_playing = _ANIMATOR.playing
             _observe_arrivals(manager)
-            if _ANIMATOR.playing:
+            if _ANIMATOR.playing or was_playing:
                 _draw_board(display, manager)
             if monotonic() >= next_refresh:
                 if args.rotate:
@@ -628,8 +631,9 @@ async def _run_interactive(args: argparse.Namespace) -> None:
                 print()
                 return
             if line is None:
+                was_playing = _ANIMATOR.playing
                 _observe_arrivals(manager)
-                if _ANIMATOR.playing:
+                if _ANIMATOR.playing or was_playing:
                     _draw_board(display, manager)
                 if monotonic() >= next_refresh:
                     await render()
