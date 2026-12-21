@@ -33,53 +33,211 @@ PAGE = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>t-minus-pi</title>
   <style>
-    body { margin: 0; background: #111; color: #f4f4f4;
-           font-family: system-ui, sans-serif; }
-    header { padding: 1.4rem 1.1rem 0.2rem; }
-    .eyebrow { margin: 0; color: #8d8d8d; font-size: 0.85rem; letter-spacing: 0.08em;
-               text-transform: uppercase; }
-    h1 { font-size: 2rem; line-height: 1.15; margin: 0.35rem 0 0; }
-    #detail { margin: 0.45rem 0 0; color: #9ad; font-size: 1.15rem; min-height: 1.3em; }
-    #status { margin: 0.25rem 0 0; color: #f80; min-height: 1.2em; font-weight: 600; }
-    .modes { display: flex; gap: 0.6rem; margin: 1.1rem 1rem 0.4rem; }
-    .modes button { flex: 1; margin: 0; background: #1c1c1c; color: #cfcfcf; }
-    .modes button.active { background: #0b7a4b; color: white; }
-    body.bus .modes button.active { background: #ececec; color: #161616; }
-    button { display: block; width: calc(100% - 2rem); margin: 0.7rem 1rem;
-             padding: 1.15rem; font-size: 1.35rem; border: 0; border-radius: 14px;
-             background: #2a2a2a; color: white; }
-    button.primary { background: #0b7a4b; }
-    body.bus button.primary { background: #ececec; color: #161616; }
+    :root {
+      --bg: #0c0e12;
+      --panel: #161a22;
+      --panel-edge: #2a3140;
+      --text: #f3f6fa;
+      --muted: #b7c0ce;
+      --chip: #243044;
+      --btn: #242b38;
+      --btn-hover: #2d3646;
+      --accent: #1f9d55;
+      --accent-ink: #ffffff;
+      --fault: #ffb020;
+      --line: #7dcea0;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      min-height: 100dvh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+      padding: max(1.1rem, env(safe-area-inset-top)) 1rem
+               max(1.4rem, env(safe-area-inset-bottom));
+      background:
+        radial-gradient(1200px 480px at 50% -10%, #1a2433 0%, transparent 60%),
+        var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+    body.line-green { --line: #3dcc7a; --accent: #1f9d55; }
+    body.line-red { --line: #ff6b61; --accent: #d32f2f; }
+    body.line-orange { --line: #ffb14a; --accent: #c56a00; }
+    body.line-blue { --line: #6ea8ff; --accent: #2563eb; }
+    body.line-commuter { --line: #d4a0cc; --accent: #8b3d7a; }
+    body.bus, body.line-bus {
+      --line: #ffd24a;
+      --accent: #ffc72c;
+      --accent-ink: #1a1404;
+    }
+    .panel {
+      width: min(100%, 26.5rem);
+      margin-top: 0.4rem;
+      padding: 1.25rem 1.15rem 1.2rem;
+      background: var(--panel);
+      border: 1px solid var(--panel-edge);
+      border-radius: 22px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.35);
+    }
+    .panel::before {
+      content: "";
+      display: block;
+      height: 4px;
+      margin: -1.25rem -1.15rem 1.15rem;
+      border-radius: 22px 22px 0 0;
+      background: var(--line);
+    }
+    header { padding: 0 0.15rem 0.2rem; }
+    .eyebrow {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 600;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    h1 {
+      margin: 0.4rem 0 0;
+      font-size: clamp(1.85rem, 6vw, 2.25rem);
+      line-height: 1.12;
+      letter-spacing: -0.03em;
+      font-weight: 700;
+    }
+    #detail {
+      display: inline-flex;
+      align-items: center;
+      margin: 0.7rem 0 0;
+      min-height: 1.7em;
+      padding: 0.22rem 0.7rem;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--line) 18%, var(--chip));
+      color: var(--line);
+      font-size: 0.98rem;
+      font-weight: 600;
+    }
+    #detail:empty { display: none; }
+    #status {
+      margin: 0.65rem 0 0;
+      min-height: 0;
+      color: var(--fault);
+      font-size: 0.95rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+    }
+    #status:empty { display: none; }
+    .modes {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.35rem;
+      margin: 1.15rem 0 0.85rem;
+      padding: 0.28rem;
+      background: #10141c;
+      border: 1px solid var(--panel-edge);
+      border-radius: 16px;
+    }
+    .modes button {
+      margin: 0;
+      min-height: 2.85rem;
+      background: transparent;
+      color: var(--muted);
+      font-size: 1.05rem;
+      font-weight: 600;
+    }
+    .modes button:hover { background: #1a2130; color: var(--text); }
+    .modes button.active,
+    .modes button.active:hover {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    .actions { display: grid; gap: 0.65rem; }
+    .step {
+      display: grid;
+      gap: 0.65rem;
+    }
+    button {
+      display: block;
+      width: 100%;
+      margin: 0;
+      min-height: 3.35rem;
+      padding: 0.9rem 0.8rem;
+      border: 0;
+      border-radius: 14px;
+      background: var(--btn);
+      color: var(--text);
+      font: inherit;
+      font-size: 1.12rem;
+      font-weight: 600;
+      cursor: pointer;
+      touch-action: manipulation;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button:hover { background: var(--btn-hover); }
+    button:active { transform: translateY(1px); }
+    button:focus-visible {
+      outline: 2px solid #f3f6fa;
+      outline-offset: 2px;
+    }
+    button.primary {
+      background: var(--accent);
+      color: var(--accent-ink);
+    }
+    button.primary:hover { filter: brightness(1.08); background: var(--accent); }
+    #line { color: var(--muted); }
+    @media (min-width: 720px) {
+      body { align-items: center; padding-top: 2rem; padding-bottom: 2rem; }
+      .panel { margin-top: 0; padding: 1.45rem 1.35rem 1.35rem; }
+      .panel::before { margin: -1.45rem -1.35rem 1.25rem; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <p class="eyebrow">t-minus-pi</p>
-    <h1 id="station">Loading…</h1>
-    <p id="detail"></p>
-    <p id="status"></p>
-  </header>
-  <div class="modes">
-    <button type="button" id="subway" class="active" onclick="choose('rail')">Subway</button>
-    <button type="button" id="bus" onclick="choose('bus')">Bus</button>
-  </div>
-  <button type="button" id="prev" onclick="act('p')">Previous station</button>
-  <button class="primary" type="button" id="next" onclick="act('n')">Next station</button>
-  <button type="button" id="line" onclick="act('t')">Next line</button>
+  <main class="panel">
+    <header>
+      <p class="eyebrow">t-minus-pi</p>
+      <h1 id="station">Loading…</h1>
+      <p id="detail"></p>
+      <p id="status" role="status"></p>
+    </header>
+    <div class="modes" role="group" aria-label="Service">
+      <button type="button" id="subway" class="active" aria-pressed="true" onclick="choose('rail')">Subway</button>
+      <button type="button" id="bus" aria-pressed="false" onclick="choose('bus')">Bus</button>
+    </div>
+    <div class="actions">
+      <div class="step">
+        <button type="button" id="prev" onclick="act('p')">Previous station</button>
+        <button class="primary" type="button" id="next" onclick="act('n')">Next station</button>
+      </div>
+      <button type="button" id="line" onclick="act('t')">Next line</button>
+    </div>
+  </main>
   <script>
     let currentMode = "rail";
+    function lineClass(line, bus) {
+      if (bus) return "bus line-bus";
+      const text = (line || "").toUpperCase();
+      if (text.startsWith("GREEN")) return "line-green";
+      if (text.startsWith("RED")) return "line-red";
+      if (text.startsWith("ORANGE")) return "line-orange";
+      if (text.startsWith("BLUE")) return "line-blue";
+      if (text.startsWith("COMMUTER")) return "line-commuter";
+      return "";
+    }
     function paint(state) {
       const bus = state.mode === "bus";
       currentMode = bus ? "bus" : "rail";
-      document.body.className = bus ? "bus" : "";
+      document.body.className = lineClass(state.line, bus);
       document.getElementById("station").textContent = state.name || "…";
       document.getElementById("detail").textContent = state.label || state.line || "";
       document.getElementById("status").textContent = state.status || "";
       document.getElementById("subway").className = bus ? "" : "active";
       document.getElementById("bus").className = bus ? "active" : "";
+      document.getElementById("subway").setAttribute("aria-pressed", bus ? "false" : "true");
+      document.getElementById("bus").setAttribute("aria-pressed", bus ? "true" : "false");
       document.getElementById("prev").textContent = bus ? "Previous stop" : "Previous station";
       document.getElementById("next").textContent = bus ? "Next stop" : "Next station";
       document.getElementById("line").textContent = bus ? "Next route" : "Next line";
