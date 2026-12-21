@@ -27,7 +27,7 @@ The board is the systemd unit `t-minus-pi-led`, installed from `systemd/t-minus-
 - After the unit file changes, copy it to `/etc/systemd/system/t-minus-pi-led.service`, then `sudo systemctl daemon-reload` and `sudo systemctl enable --now t-minus-pi-led`.
 - On the Pi, `git checkout` does not refresh a branch that is already there. Update with `git fetch origin` and `git pull --ff-only origin main`.
 
-`t-minus-pi.local` is announced only while the program is running. When the panels are dark, SSH with `ssh johnnybravo2468@raspberrypi.local`.
+While the program is running, SSH with `ssh johnnybravo2468@t-minus-pi.local`. That name is announced only while the board is up. When the panels are dark, use the Pi's `192.168.0.x` address from the router.
 
 ## Network
 
