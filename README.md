@@ -59,14 +59,47 @@ Look for `Phone controls:` or `Current address:`. If a Station Control password 
 
 Station Control (the page above) can change what the physical board shows, so it can be locked with a password. Set `STATION_CONTROL_PASSWORD` in the Pi's `.env` file (never committed; `.env` is in `.gitignore`):
 
-```bash
-ssh johnnybravo2468@t-minus-pi.local
-cd /home/johnnybravo2468/t-minus-pi
-openssl rand -base64 18 | tr -d '+/='     # prints a strong password to copy
-nano .env                                 # add: STATION_CONTROL_PASSWORD=<that password>
-chmod 600 .env
-sudo systemctl restart t-minus-pi-led
-```
+1. Log in to the Pi and go to the repo:
+
+   ```bash
+   ssh johnnybravo2468@t-minus-pi.local
+   cd /home/johnnybravo2468/t-minus-pi
+   ```
+
+2. Make a password. This prints one line, such as `kT3mQ9vXr2LwZb7NhYdE`. Copy it now (and save it in a password manager), because you need it to sign in:
+
+   ```bash
+   openssl rand -base64 18 | tr -d '+/='
+   ```
+
+3. Open `.env` in the editor. The file may already contain `MBTA_API_KEY=...`; leave that line alone. If the file does not exist, the editor creates it:
+
+   ```bash
+   nano .env
+   ```
+
+   Use the arrow keys to move below the last line and type the new line, with no spaces around `=` and no quotes:
+
+   ```text
+   STATION_CONTROL_PASSWORD=kT3mQ9vXr2LwZb7NhYdE
+   ```
+
+   Save and exit: press `Ctrl+O`, then `Enter`, then `Ctrl+X`. If the file already has a `STATION_CONTROL_PASSWORD=` line, change that line instead of adding a second one.
+
+4. Make the file readable only by you, and check the line is there without printing the password:
+
+   ```bash
+   chmod 600 .env
+   grep '^STATION_CONTROL_PASSWORD=' .env | sed 's/=.*/=(set)/'
+   ```
+
+   It should print `STATION_CONTROL_PASSWORD=(set)`.
+
+5. Restart the board so it reads the new password:
+
+   ```bash
+   sudo systemctl restart t-minus-pi-led
+   ```
 
 `.env.example` shows the line. Use letters and digits only, or the `.env` file and systemd may read it differently.
 
