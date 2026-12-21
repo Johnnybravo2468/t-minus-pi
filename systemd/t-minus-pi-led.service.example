@@ -27,7 +27,8 @@ ExecStartPre=-/bin/sh -c 'command -v iw >/dev/null && iw dev wlan0 set power_sav
 ExecStart=/home/johnnybravo2468/t-minus-pi/.venv/bin/python -m src.led_display_app --gpio-mapping regular --all-lines
 Restart=always
 RestartSec=5
-# Loads MBTA_API_KEY when the file exists. The leading '-' makes it optional.
+# Loads MBTA_API_KEY and STATION_CONTROL_PASSWORD when the file exists. The
+# leading '-' makes it optional.
 EnvironmentFile=-/home/johnnybravo2468/t-minus-pi/.env
 
 [Install]

@@ -47,6 +47,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import queue
 import threading
 from datetime import datetime
@@ -82,6 +83,7 @@ from src.phone_control import (
     start_phone_server,
 )
 from src.rpi_led_display import RaspberryPiLEDDisplay
+from src.station_auth import PASSWORD_ENV, startup_message
 from src.station_manager import StationManager, _line_family, station_manager_from_config
 from src.transit_service import StationFetch, fetch_station_departures
 
@@ -450,9 +452,12 @@ def _start_phone(args: argparse.Namespace, commands: queue.Queue) -> None:
     if args.no_web:
         return
     control = PhoneControl(commands)
-    server = start_phone_server(control, port=args.web_port)
+    password = os.environ.get(PASSWORD_ENV) or None
+    server = start_phone_server(control, port=args.web_port, password=password)
     if server is None:
         return
+    for line in startup_message(password):
+        print(line, flush=True)
     _PHONE = control
     ip = preferred_lan_ip()
     announced = bool(ip) and advertise_stable_name(args.web_port, ip)

@@ -53,7 +53,112 @@ The page shows the stop that is on the board, the line in plain words (`Green D`
 journalctl -u t-minus-pi-led -n 40 --no-pager
 ```
 
-Look for `Phone controls:` or `Current address:`.
+Look for `Phone controls:` or `Current address:`. If a Station Control password is set, the phone asks for it once (see "Station Control password" below).
+
+### Station Control password
+
+Station Control (the page above) can change what the physical board shows, so it can be locked with a password. Set `STATION_CONTROL_PASSWORD` in the Pi's `.env` file (never committed; `.env` is in `.gitignore`):
+
+1. Log in to the Pi and go to the repo:
+
+   ```bash
+   ssh johnnybravo2468@t-minus-pi.local
+   cd /home/johnnybravo2468/t-minus-pi
+   ```
+
+2. Make a password. This prints one line, such as `kT3mQ9vXr2LwZb7NhYdE`. Copy it now (and save it in a password manager), because you need it to sign in:
+
+   ```bash
+   openssl rand -base64 18 | tr -d '+/='
+   ```
+
+3. Open `.env` in the editor. The file may already contain `MBTA_API_KEY=...`; leave that line alone. If the file does not exist, the editor creates it:
+
+   ```bash
+   nano .env
+   ```
+
+   Use the arrow keys to move below the last line and type the new line, with no spaces around `=` and no quotes:
+
+   ```text
+   STATION_CONTROL_PASSWORD=kT3mQ9vXr2LwZb7NhYdE
+   ```
+
+   Save and exit: press `Ctrl+O`, then `Enter`, then `Ctrl+X`. If the file already has a `STATION_CONTROL_PASSWORD=` line, change that line instead of adding a second one.
+
+4. Make the file readable only by you, and check the line is there without printing the password:
+
+   ```bash
+   chmod 600 .env
+   grep '^STATION_CONTROL_PASSWORD=' .env | sed 's/=.*/=(set)/'
+   ```
+
+   It should print `STATION_CONTROL_PASSWORD=(set)`.
+
+5. Restart the board so it reads the new password:
+
+   ```bash
+   sudo systemctl restart t-minus-pi-led
+   ```
+
+`.env.example` shows the line. Use letters and digits only, or the `.env` file and systemd may read it differently.
+
+With a password set:
+
+- Every route needs it, on the home network too: the page, `GET /api/state`, `POST /api/action`, and anything else. Visitors who are not signed in are sent to a small login page (or get `401` from `/api/...`).
+- A correct password sets a session cookie, so each tap does not ask again. The cookie is `HttpOnly` and `SameSite=Lax`, lasts 30 days, and is marked `Secure` when the visitor came in over HTTPS (through the tunnel). Restarting `t-minus-pi-led` signs everyone out.
+- Five wrong passwords from one visitor lock that visitor out for five minutes, and each wrong password is answered after a one-second delay. The service log shows `Station Control: wrong password from <address>`.
+- The password is compared in constant time and never written to the log.
+
+With no password set, the page works on the home network as before, but it refuses any request that comes through a tunnel or proxy (`403`), so a Cloudflare Tunnel cannot expose an unprotected board by accident. The service log says so at startup. Check which case you are in:
+
+```bash
+journalctl -u t-minus-pi-led -n 40 --no-pager | grep "Station Control"
+```
+
+### Remote access with a Cloudflare Tunnel
+
+This reaches Station Control from outside the home without a VPN and without opening a router port. `cloudflared` on the Pi makes an outbound connection to Cloudflare, and Cloudflare forwards `https://<your-hostname>` to `http://localhost:8080` on the Pi.
+
+Two things to know first:
+
+- The LED program runs as root and this page controls the physical board. Set `STATION_CONTROL_PASSWORD` (above) and keep it strong before starting the tunnel. A password of 12 or more characters is expected; the log warns about shorter ones.
+- The tunnel is a separate service (`cloudflared`). Restarting or stopping `t-minus-pi-led` does not touch it, and the tunnel serves nothing while the board program is stopped.
+
+Prerequisites: a free Cloudflare account and a domain (or subdomain) whose DNS is on Cloudflare.
+
+1. Install `cloudflared` on the Pi (64-bit Raspberry Pi OS uses Cloudflare's apt repository):
+
+   ```bash
+   ssh johnnybravo2468@t-minus-pi.local
+   sudo mkdir -p --mode=0755 /usr/share/keyrings
+   curl -fsSL https://pkg.cloudflare.com/cloudflare-main.gpg | sudo tee /usr/share/keyrings/cloudflare-main.gpg >/dev/null
+   echo 'deb [signed-by=/usr/share/keyrings/cloudflare-main.gpg] https://pkg.cloudflare.com/cloudflared any main' | sudo tee /etc/apt/sources.list.d/cloudflared.list
+   sudo apt-get update && sudo apt-get install -y cloudflared
+   cloudflared --version
+   ```
+
+2. In the Cloudflare dashboard, open Zero Trust, then Networks, then Tunnels, then Create a tunnel, and choose Cloudflared. Name it `t-minus-pi`. The page shows an install command containing a token.
+3. Install the tunnel as a service on the Pi with that command. It runs at boot and restarts itself:
+
+   ```bash
+   sudo cloudflared service install <TOKEN FROM THE DASHBOARD>
+   systemctl status cloudflared --no-pager
+   ```
+
+4. Back in the dashboard, add a public hostname for the tunnel, for example `board.example.com`. Set the service type to `HTTP` and the URL to `localhost:8080`. Save.
+5. From a phone off the home Wi-Fi, open `https://board.example.com`. It shows the login page. Sign in with the password.
+
+Check from the Pi that the gate is on, and that the tunnel is healthy:
+
+```bash
+curl -i http://localhost:8080/api/state       # expect 401 when a password is set
+journalctl -u cloudflared -n 30 --no-pager
+```
+
+To try it first without a domain or dashboard, run `cloudflared tunnel --url http://localhost:8080` in an SSH session. It prints a temporary `https://....trycloudflare.com` address that stops when you press `Ctrl+C`. The password still applies.
+
+If you change the password, edit `.env` and run `sudo systemctl restart t-minus-pi-led`. To turn remote access off, stop the tunnel with `sudo systemctl disable --now cloudflared`, or delete the tunnel in the dashboard. Cloudflare Access (an email login in front of the hostname) can be added later in the dashboard as a second layer. The code does not need to change for it.
 
 ### SSH, stop, update, and troubleshooting
 
