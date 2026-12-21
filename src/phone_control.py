@@ -4,8 +4,12 @@ A small web page has the same buttons as the keyboard: previous, next, and
 next line, plus a subway/bus switch. The labels follow whichever mode is on
 screen. While the program is running the page answers at one
 fixed name, ``http://t-minus-pi.local:8080``, even when the Pi's numeric
-address changes. Any phone on the same network can open it. Nothing here is
-exposed beyond that network by itself.
+address changes. Any phone on the same network can open it.
+
+Set ``STATION_CONTROL_PASSWORD`` and every route, including the page, needs a
+login (see ``src/station_auth.py``). That is what makes it reasonable to reach
+through a Cloudflare Tunnel. Without a password the page answers on the local
+network only and refuses tunnel or proxy traffic.
 """
 
 from __future__ import annotations
@@ -16,9 +20,23 @@ import shutil
 import socket
 import struct
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Optional
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
+
+from src.station_auth import (
+    PASSWORD_ENV,
+    LoginThrottle,
+    SessionSigner,
+    client_address,
+    came_through_proxy,
+    is_https_request,
+    is_local_network,
+    password_matches,
+    read_cookie,
+    session_cookie,
+)
 
 # Bookmark this. The name is announced only while this program is running.
 STABLE_HOST = "t-minus-pi.local"
@@ -29,7 +47,7 @@ _ANNOUNCER = None
 # cannot shut the board down.
 PHONE_KEYS = {"n", "p", "t", "b"}
 
-PAGE = """<!DOCTYPE html>
+PAGE_HEAD = """<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -188,6 +206,22 @@ PAGE = """<!DOCTYPE html>
     }
     button.primary:hover { filter: brightness(1.08); background: var(--accent); }
     #line { color: var(--muted); }
+    form { display: grid; gap: 0.65rem; margin-top: 1.15rem; }
+    input[type="password"] {
+      width: 100%;
+      min-height: 3.35rem;
+      padding: 0.9rem 0.8rem;
+      border: 1px solid var(--panel-edge);
+      border-radius: 14px;
+      background: #10141c;
+      color: var(--text);
+      font: inherit;
+      font-size: 1.12rem;
+    }
+    input[type="password"]:focus-visible {
+      outline: 2px solid #f3f6fa;
+      outline-offset: 2px;
+    }
     @media (min-width: 720px) {
       body { align-items: center; padding-top: 2rem; padding-bottom: 2rem; }
       .panel { margin-top: 0; padding: 1.45rem 1.35rem 1.35rem; }
@@ -195,7 +229,9 @@ PAGE = """<!DOCTYPE html>
     }
   </style>
 </head>
-<body>
+"""
+
+PAGE = PAGE_HEAD + """<body>
   <main class="panel">
     <header>
       <p class="eyebrow">t-minus-pi</p>
@@ -242,16 +278,23 @@ PAGE = """<!DOCTYPE html>
       document.getElementById("next").textContent = bus ? "Next stop" : "Next station";
       document.getElementById("line").textContent = bus ? "Next route" : "Next line";
     }
+    function signedOut(response) {
+      if (response.status !== 401) return false;
+      window.location.href = "/login";
+      return true;
+    }
     async function refresh() {
       const response = await fetch("/api/state");
+      if (signedOut(response)) return;
       paint(await response.json());
     }
     async function act(key) {
-      await fetch("/api/action", {
+      const response = await fetch("/api/action", {
         method: "POST",
         headers: {"Content-Type": "application/json"},
         body: JSON.stringify({key})
       });
+      if (signedOut(response)) return;
       setTimeout(refresh, 400);
       setTimeout(refresh, 1200);
     }
@@ -261,6 +304,32 @@ PAGE = """<!DOCTYPE html>
     refresh();
     setInterval(refresh, 2000);
   </script>
+</body>
+</html>
+"""
+
+LOGIN_NOTICES = {
+    "wrong": "Wrong password.",
+    "locked": "Too many tries. Wait a few minutes.",
+}
+
+
+def login_page(notice: str = "") -> str:
+    """The password form, in the same look as the control page."""
+    message = LOGIN_NOTICES.get(notice, "")
+    return PAGE_HEAD + f"""<body>
+  <main class="panel">
+    <header>
+      <p class="eyebrow">t-minus-pi</p>
+      <h1>Station Control</h1>
+      <p id="status" role="status">{message}</p>
+    </header>
+    <form method="post" action="/login">
+      <input type="password" name="password" autocomplete="current-password"
+             placeholder="Password" aria-label="Password" autofocus required>
+      <button class="primary" type="submit">Sign in</button>
+    </form>
+  </main>
 </body>
 </html>
 """
@@ -492,22 +561,77 @@ def start_phone_server(
     control: PhoneControl,
     host: str = "0.0.0.0",
     port: int = 8080,
+    password: Optional[str] = None,
+    throttle: Optional[LoginThrottle] = None,
+    signer: Optional[SessionSigner] = None,
+    failure_delay: float = 1.0,
 ) -> Optional[ThreadingHTTPServer]:
-    """Serve the button page in a background thread. Returns None if the port is taken."""
+    """Serve the button page in a background thread. Returns None if the port is taken.
+
+    With a ``password`` every route needs a login. Without one the page answers
+    on the local network as before and refuses tunnel or proxy traffic.
+    """
+    throttle = throttle or LoginThrottle()
+    signer = signer or SessionSigner()
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:
             return
 
-        def _send(self, status: int, body: bytes, content_type: str) -> None:
+        def _peer(self) -> str:
+            return self.client_address[0]
+
+        def _send(
+            self,
+            status: int,
+            body: bytes,
+            content_type: str,
+            headers: Optional[dict] = None,
+        ) -> None:
             self.send_response(status)
             self.send_header("Content-Type", content_type)
             self.send_header("Content-Length", str(len(body)))
+            self.send_header("Cache-Control", "no-store")
+            for name, value in (headers or {}).items():
+                self.send_header(name, value)
             self.end_headers()
             self.wfile.write(body)
 
+        def _redirect(self, location: str, headers: Optional[dict] = None) -> None:
+            self._send(303, b"", "text/plain", {"Location": location, **(headers or {})})
+
+        def _authenticated(self) -> bool:
+            return signer.valid(read_cookie(self.headers.get("Cookie", "")))
+
+        def _allowed(self, path: str) -> bool:
+            """True when the request may proceed. Otherwise the reply is already sent."""
+            if password:
+                if self._authenticated():
+                    return True
+                if self.command in ("GET", "HEAD") and not path.startswith("/api/"):
+                    self._redirect("/login")
+                else:
+                    self._send(401, b'{"error": "login required"}', "application/json")
+                return False
+            if came_through_proxy(self.headers) or not is_local_network(self._peer()):
+                message = (
+                    f"Station Control has no password set ({PASSWORD_ENV}), so it "
+                    "only answers on the local network.\n"
+                )
+                self._send(403, message.encode("utf-8"), "text/plain; charset=utf-8")
+                return False
+            return True
+
         def do_GET(self) -> None:
             path = urlparse(self.path).path
+            if password and path == "/login":
+                if self._authenticated():
+                    self._redirect("/")
+                else:
+                    self._send(200, login_page().encode("utf-8"), "text/html; charset=utf-8")
+                return
+            if not self._allowed(path):
+                return
             if path in ("/", "/index.html"):
                 self._send(200, PAGE.encode("utf-8"), "text/html; charset=utf-8")
                 return
@@ -517,8 +641,43 @@ def start_phone_server(
                 return
             self.send_error(404)
 
+        def _login(self) -> None:
+            visitor = client_address(self._peer(), self.headers)
+            wait = throttle.retry_after(visitor)
+            if wait:
+                self._send(
+                    429,
+                    login_page("locked").encode("utf-8"),
+                    "text/html; charset=utf-8",
+                    {"Retry-After": str(wait)},
+                )
+                return
+            try:
+                length = min(int(self.headers.get("Content-Length", "0") or "0"), 4096)
+            except ValueError:
+                length = 0
+            raw = self.rfile.read(length) if length > 0 else b""
+            form = parse_qs(raw.decode("utf-8", "replace"), keep_blank_values=True)
+            given = form.get("password", [""])[0]
+            if password_matches(password, given):
+                throttle.succeeded(visitor)
+                token = signer.issue()
+                cookie = session_cookie(token, secure=is_https_request(self._peer(), self.headers))
+                self._redirect("/", {"Set-Cookie": cookie})
+                return
+            throttle.failed(visitor)
+            print(f"Station Control: wrong password from {visitor}", flush=True)
+            time.sleep(failure_delay)
+            self._send(401, login_page("wrong").encode("utf-8"), "text/html; charset=utf-8")
+
         def do_POST(self) -> None:
-            if urlparse(self.path).path != "/api/action":
+            path = urlparse(self.path).path
+            if password and path == "/login":
+                self._login()
+                return
+            if not self._allowed(path):
+                return
+            if path != "/api/action":
                 self.send_error(404)
                 return
             length = int(self.headers.get("Content-Length", "0") or "0")
@@ -534,10 +693,21 @@ def start_phone_server(
             self.send_response(204)
             self.end_headers()
 
+        def _unsupported(self) -> None:
+            if self._allowed(urlparse(self.path).path):
+                self.send_error(405)
+
+        do_HEAD = do_PUT = do_DELETE = do_PATCH = do_OPTIONS = _unsupported
+
     try:
         server = ThreadingHTTPServer((host, port), Handler)
     except OSError as exc:
         print(f"Phone controls did not start: {exc}", flush=True)
         return None
-    threading.Thread(target=server.serve_forever, name="led-phone", daemon=True).start()
+    threading.Thread(
+        target=server.serve_forever,
+        kwargs={"poll_interval": 0.1},
+        name="led-phone",
+        daemon=True,
+    ).start()
     return server

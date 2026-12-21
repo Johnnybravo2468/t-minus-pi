@@ -29,6 +29,10 @@ The board is the systemd unit `t-minus-pi-led`, installed from `systemd/t-minus-
 
 `t-minus-pi.local` is announced only while the program is running. When the panels are dark, SSH with `ssh johnnybravo2468@raspberrypi.local`.
 
+## Station Control password and tunnel
+
+`STATION_CONTROL_PASSWORD` in `.env` locks every Station Control route (`src/station_auth.py`, wired in `src/phone_control.py`): login form, signed `HttpOnly` session cookie (`Secure` behind HTTPS), and a small lockout. With no password, the page works on the LAN as before and refuses requests carrying tunnel or proxy headers. Remote access is a Cloudflare Tunnel (`cloudflared` service on the Pi) to `http://localhost:8080`; steps are in `README.md`. Never log or commit the password. Keep new routes behind the gate in `Handler._allowed`.
+
 ## Network
 
 The panel refresh can knock the Pi's onboard Wi-Fi off the air. The service waits for a network route before lighting the panels, caps the refresh at 100 Hz, pins that work to CPUs 2 and 3, and turns Wi-Fi power save off. Ethernet from the Pi to the router is the fallback when Wi-Fi still drops. Stop the service before expecting Wi-Fi to return.
