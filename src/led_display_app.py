@@ -27,7 +27,7 @@ exactly where physical buttons will plug in later:
 Interactive mode still refreshes the station currently on screen every
 ``--interval`` seconds. Keys only change which station that is.
 
-The same controls are served on the local network for a phone. The address
+The Station Control UI is served on the local network. The address
 does not change when the Pi's numeric address does:
 
     http://t-minus-pi.local:8080
@@ -39,8 +39,8 @@ Flags:
     --rotate          cycle to the next station on each refresh
     --interactive     control stations/mode from the keyboard
     --brightness N    panel brightness 1-100 (default 60)
-    --web-port N      phone button page port (default 8080)
-    --no-web          do not serve the phone button page
+    --web-port N      Station Control UI port (default 8080)
+    --no-web          do not serve the Station Control UI
 """
 
 from __future__ import annotations
@@ -123,9 +123,9 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument("--include-commuter", action="store_true",
                         help="with --all-lines, also include commuter rail")
     parser.add_argument("--web-port", type=int, default=8080,
-                        help="port for the phone button page")
+                        help="port for the Station Control UI")
     parser.add_argument("--no-web", action="store_true",
-                        help="do not serve the phone button page")
+                        help="do not serve the Station Control UI")
     return parser.parse_args()
 
 
@@ -290,7 +290,7 @@ _DEPARTURE_CACHE: dict = {}
 # Fault code for the most recent refresh. Empty when the board is healthy.
 _LAST_STATUS = ""
 _PRINTED_STATUS: str | None = None
-# Phone page state. None until the local web server starts.
+# Station Control UI state. None until the local web server starts.
 _PHONE: PhoneControl | None = None
 
 
@@ -364,7 +364,7 @@ def _publish_phone(manager: StationManager) -> None:
 
 
 def _start_phone(args: argparse.Namespace, commands: queue.Queue) -> None:
-    """Serve the button page on the LAN and print the address a phone can open."""
+    """Serve the Station Control UI on the LAN and print the address a browser can open."""
     global _PHONE
     if args.no_web:
         return
@@ -375,11 +375,11 @@ def _start_phone(args: argparse.Namespace, commands: queue.Queue) -> None:
     _PHONE = control
     ip = preferred_lan_ip()
     announced = bool(ip) and advertise_stable_name(args.web_port, ip)
-    print(f"Phone controls: {phone_url(args.web_port)}", flush=True)
+    print(f"Station Control UI: {phone_url(args.web_port)}", flush=True)
     if ip and not announced:
         print(f"Current address: http://{ip}:{args.web_port}", flush=True)
     elif not ip:
-        print("No network address found, so the phone page is not reachable yet.", flush=True)
+        print("No network address found, so the Station Control UI is not reachable yet.", flush=True)
 
 
 async def _wait_for_link(timeout: float = 40.0, pause: float = 1.0) -> bool:

@@ -4,7 +4,7 @@ Instructions for coding agents. Human setup and operating steps are in `README.m
 
 ## What this is
 
-A Raspberry Pi drives two daisy-chained 64x64 RGB LED panels as an MBTA departure board. A phone on the same network changes the station at `http://t-minus-pi.local:8080`.
+A Raspberry Pi drives two daisy-chained 64x64 RGB LED panels as an MBTA departure board. The Station Control UI at `http://t-minus-pi.local:8080` changes the station from a browser on the same network.
 
 The live program is `src/led_display_app.py`. The older HDMI dashboard in `src/app.py` and the `phase*_console.py` scripts are not what runs on the panels.
 
@@ -21,7 +21,7 @@ The live program is `src/led_display_app.py`. The older HDMI dashboard in `src/a
 The board is the systemd unit `t-minus-pi-led`, installed from `systemd/t-minus-pi-led.service.example`.
 
 - It starts on boot as root, loads every subway line (`--all-lines`), and opens on Green-D Fenway.
-- It does not pass `--interactive`. The phone buttons are the control.
+- It does not pass `--interactive`. The Station Control UI is how the station is changed.
 - Stop it with `sudo systemctl stop t-minus-pi-led`. Start it with `sudo systemctl start t-minus-pi-led`.
 - Only one copy can drive the panels. Do not start a second copy while the service is active.
 - After the unit file changes, copy it to `/etc/systemd/system/t-minus-pi-led.service`, then `sudo systemctl daemon-reload` and `sudo systemctl enable --now t-minus-pi-led`.
@@ -39,7 +39,7 @@ Refresh, about every 15 seconds:
 
 `StationManager` current stop → `transit_service.fetch_station_departures` → `MBTAClient` → `render_station_board` → `RaspberryPiLEDDisplay`.
 
-A phone or keyboard button only changes the selected stop. Keys `n`, `p`, `t`, and `b` go through `AppController` into `StationManager`. The button path does not fetch or draw.
+A Station Control UI tap or a keyboard key only changes the selected stop. Keys `n`, `p`, `t`, and `b` go through `AppController` into `StationManager`. The button path does not fetch or draw.
 
 Read in this order when changing behavior:
 
@@ -47,7 +47,7 @@ Read in this order when changing behavior:
 2. `src/led_display_app.py` — `_run_loop`, then `_render_current`
 3. `src/station_manager.py` — selected stop, line, and bus mode
 4. `src/app_controller.py` — the `_actions` map
-5. `src/phone_control.py` — the phone page
+5. `src/phone_control.py` — the Station Control UI
 6. `src/line_stations.py` — Green branches and `BUS_STOPS`
 7. `src/transit_service.py` — `fetch_station_departures`
 8. `src/led_matrix.py` — `render_station_board`

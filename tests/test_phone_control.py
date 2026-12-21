@@ -1,4 +1,4 @@
-"""Tests for the phone button page."""
+"""Tests for the Station Control UI."""
 
 import json
 import queue

@@ -1,8 +1,9 @@
 # t-minus-pi LED matrix display - systemd service (example)
 #
-# Starts the LED board on boot and restarts it if it crashes. The phone page
+# Starts the LED board on boot and restarts it if it crashes. The Station Control UI
 # comes up with it at http://t-minus-pi.local:8080. There is no keyboard on a
-# boot, so this does not pass --interactive; the phone buttons are the control.
+# boot, so this does not pass --interactive; the Station Control UI is how the station
+# is changed.
 #
 # Driving the panels needs root for GPIO. The paths below match this Pi:
 #   /home/johnnybravo2468/t-minus-pi
