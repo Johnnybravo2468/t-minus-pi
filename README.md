@@ -57,13 +57,13 @@ Look for `Phone controls:` or `Current address:`.
 
 ### SSH, stop, update, and troubleshooting
 
-`t-minus-pi.local` is announced only while the board program is running. When the panels are dark, SSH to the Pi's own hostname or the address from the router:
+While the board program is running, SSH with the same name as the phone page:
 
 ```bash
-ssh johnnybravo2468@raspberrypi.local
+ssh johnnybravo2468@t-minus-pi.local
 ```
 
-*For John H's config only*: The account is `johnnybravo2468`. The repo is `/home/johnnybravo2468/t-minus-pi`. If the hostname does not resolve, use the Pi's `192.168.0.x` address.
+*For John H's config only*: The account is `johnnybravo2468`. The repo is `/home/johnnybravo2468/t-minus-pi`. If that name does not resolve, use the Pi's `192.168.0.x` address from the router.
 
 The display is the `t-minus-pi-led` service. Stopping it turns the panels off and takes the phone page down:
 
@@ -112,7 +112,7 @@ sudo systemctl enable --now t-minus-pi-led
 
 Turn boot startup off with `sudo systemctl disable --now t-minus-pi-led`.
 
-If a power cycle leaves the panels dark and the phone page does not open, the service is stopped or it exited. SSH in with `raspberrypi.local` (the phone name is down with the board) and check:
+If a power cycle leaves the panels dark and the phone page does not open, the service is stopped or it exited. `t-minus-pi.local` is down with the board, so SSH with the Pi's `192.168.0.x` address from the router and check:
 
 ```bash
 systemctl status t-minus-pi-led --no-pager
@@ -135,7 +135,7 @@ systemctl status t-minus-pi-led --no-pager
 The panel refresh is noisy and can knock the Pi's onboard Wi-Fi off the air. The service waits for a connection before lighting the panels, refreshes them slower, and keeps that work off the cores that handle the network. If the link still drops, plug the Pi into the router with Ethernet, then:
 
 ```bash
-ssh johnnybravo2468@raspberrypi.local
+ssh johnnybravo2468@t-minus-pi.local
 sudo systemctl stop t-minus-pi-led
 ```
 
