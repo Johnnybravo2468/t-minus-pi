@@ -48,11 +48,12 @@ Read in this order when changing behavior:
 3. `src/station_manager.py` — selected stop, line, and bus mode
 4. `src/app_controller.py` — the `_actions` map
 5. `src/phone_control.py` — the phone page
-6. `src/line_stations.py` — Green branches and `BUS_STOPS`
-7. `src/transit_service.py` — `fetch_station_departures`
-8. `src/led_matrix.py` — `render_station_board`
-9. `src/diagnostics.py` — fault codes
-10. `src/rpi_led_display.py` — pixels to the panels
+6. `src/arrival_animation.py` — ARR plays, preview, and the on/off file
+7. `src/line_stations.py` — Green branches and `BUS_STOPS`
+8. `src/transit_service.py` — `fetch_station_departures`
+9. `src/led_matrix.py` — `render_station_board`
+10. `src/diagnostics.py` — fault codes
+11. `src/rpi_led_display.py` — pixels to the panels
 
 Leave `src/mbta_client.py` until an API field looks wrong.
 
@@ -61,6 +62,7 @@ Leave `src/mbta_client.py` until an API field looks wrong.
 - Startup station is Green-D Fenway.
 - Green B, C, D, and E cycle as separate lines. Trunk stops are stored once per branch and merge departures. Every Green stop shows the branch letter, including trunk stops.
 - The header is the station name in the line color. The clock in the top right is white 12-hour time.
+- A 0-minute ETA reads `ARR`. When animations are on, the first transition to `ARR` plays a vehicle across the board twice, ending when the last pixel of the second pass leaves: inbound left to right, outbound right to left. The departure board comes back as soon as that last pixel is gone. The header stays, with a caption such as `INBOUND TRAIN ARRIVING`. Station Control can preview the animation even when automatic plays are off, and can turn automatic plays on or off. That choice is saved in `.t-minus-pi-animations.json`.
 - A failed refresh keeps the last good departures and shows a fault code: `NO LINK`, `NO DNS`, `API DOWN`, `RATE LIMIT`, `API KEY`, or `API ERROR`. A real empty schedule says `NO SERVICE`.
 - Bus is a separate mode. Stops are `BUS_STOPS` in `src/line_stations.py`: route id, stop id, and the name to show. Current stops are the 47 at Park Dr at Fenway (`1807`) and Brookline Ave at Fenway (`1806`), and the 9 at Copley (`175`). Bus names are white with the route number in parentheses.
 

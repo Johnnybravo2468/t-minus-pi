@@ -148,6 +148,7 @@ activemq-data/
 *.sage.py
 
 # Environments & Local Configs
+.t-minus-pi-animations.json
 .env
 .envrc
 .venv
