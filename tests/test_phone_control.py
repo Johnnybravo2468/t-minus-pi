@@ -69,9 +69,11 @@ def test_press_accepts_station_keys_only():
     assert control.press("p") is True
     assert control.press("t") is True
     assert control.press("B") is True
+    assert control.press("v") is True
+    assert control.press("e") is True
     assert control.press("q") is False
     assert control.press("nope") is False
-    assert [commands.get_nowait() for _ in range(4)] == ["n", "p", "t", "b"]
+    assert [commands.get_nowait() for _ in range(6)] == ["n", "p", "t", "b", "v", "e"]
     assert commands.empty()
 
 
@@ -91,6 +93,9 @@ def test_phone_page_serves_buttons_and_queues_them():
         assert "Next line" in page
         assert "Subway" in page
         assert "Bus" in page
+        assert "Preview arrival" in page
+        assert "Animations on" in page
+        assert "Inbound" in page
 
         with urllib.request.urlopen(base + "/api/state") as response:
             state = json.loads(response.read().decode("utf-8"))
@@ -100,6 +105,8 @@ def test_phone_page_serves_buttons_and_queues_them():
             "label": "Green D",
             "status": "NO LINK",
             "mode": "rail",
+            "departures": [],
+            "animations": True,
         }
 
         request = urllib.request.Request(

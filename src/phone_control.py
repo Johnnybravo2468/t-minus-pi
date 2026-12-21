@@ -45,7 +45,7 @@ _ANNOUNCER = None
 
 # Keys the page is allowed to send. Quit stays on the keyboard so a tap
 # cannot shut the board down.
-PHONE_KEYS = {"n", "p", "t", "b"}
+PHONE_KEYS = {"n", "p", "t", "b", "v", "e"}
 
 PAGE_HEAD = """<!DOCTYPE html>
 <html lang="en">
@@ -222,6 +222,36 @@ PAGE_HEAD = """<!DOCTYPE html>
       outline: 2px solid #f3f6fa;
       outline-offset: 2px;
     }
+    .etas {
+      margin: 1.05rem 0 0;
+      padding: 0.85rem 0.15rem 0;
+      border-top: 1px solid var(--panel-edge);
+    }
+    .etas h2 {
+      margin: 0.7rem 0 0.35rem;
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+    .etas h2:first-child { margin-top: 0; }
+    .eta-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.8rem;
+      padding: 0.28rem 0;
+      font-size: 1.02rem;
+    }
+    .eta-row .dest { color: var(--text); }
+    .eta-row .eta { color: #ffd24a; font-weight: 700; white-space: nowrap; }
+    .eta-empty { margin: 0.2rem 0 0.4rem; color: var(--muted); }
+    .anim {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 0.65rem;
+      margin: 1.05rem 0 0;
+    }
     @media (min-width: 720px) {
       body { align-items: center; padding-top: 2rem; padding-bottom: 2rem; }
       .panel { margin-top: 0; padding: 1.45rem 1.35rem 1.35rem; }
@@ -250,6 +280,16 @@ PAGE = PAGE_HEAD + """<body>
       </div>
       <button type="button" id="line" onclick="act('t')">Next line</button>
     </div>
+    <section class="etas" aria-label="Departures">
+      <h2>Inbound</h2>
+      <div id="inbound"></div>
+      <h2>Outbound</h2>
+      <div id="outbound"></div>
+    </section>
+    <div class="anim">
+      <button type="button" id="preview" onclick="act('v')">Preview arrival</button>
+      <button type="button" id="anim-toggle" onclick="act('e')">Animations on</button>
+    </div>
   </main>
   <script>
     let currentMode = "rail";
@@ -277,6 +317,34 @@ PAGE = PAGE_HEAD + """<body>
       document.getElementById("prev").textContent = bus ? "Previous stop" : "Previous station";
       document.getElementById("next").textContent = bus ? "Next stop" : "Next station";
       document.getElementById("line").textContent = bus ? "Next route" : "Next line";
+      paintEtas(state.departures || []);
+      const on = state.animations !== false;
+      document.getElementById("anim-toggle").textContent = on ? "Animations on" : "Animations off";
+    }
+    function paintEtas(rows) {
+      const inbound = document.getElementById("inbound");
+      const outbound = document.getElementById("outbound");
+      inbound.innerHTML = "";
+      outbound.innerHTML = "";
+      const add = (box, row) => {
+        const line = document.createElement("div");
+        line.className = "eta-row";
+        const dest = document.createElement("span");
+        dest.className = "dest";
+        dest.textContent = row.destination || "";
+        const eta = document.createElement("span");
+        eta.className = "eta";
+        eta.textContent = row.eta || "";
+        line.appendChild(dest);
+        line.appendChild(eta);
+        box.appendChild(line);
+      };
+      const ins = rows.filter((row) => row.direction === "Inbound");
+      const outs = rows.filter((row) => row.direction === "Outbound");
+      if (!ins.length) inbound.innerHTML = '<p class="eta-empty">No inbound times</p>';
+      else ins.forEach((row) => add(inbound, row));
+      if (!outs.length) outbound.innerHTML = '<p class="eta-empty">No outbound times</p>';
+      else outs.forEach((row) => add(outbound, row));
     }
     function signedOut(response) {
       if (response.status !== 401) return false;
@@ -362,13 +430,27 @@ class PhoneControl:
         self.line = ""
         self.status = ""
         self.mode = "rail"
+        self.departures: list = []
+        self.animations = True
 
-    def update(self, name: str, line: str, status: str, mode: str = "rail") -> None:
+    def update(
+        self,
+        name: str,
+        line: str,
+        status: str,
+        mode: str = "rail",
+        departures: Optional[list] = None,
+        animations: Optional[bool] = None,
+    ) -> None:
         with self._lock:
             self.name = name
             self.line = line
             self.status = status
             self.mode = mode or "rail"
+            if departures is not None:
+                self.departures = list(departures)
+            if animations is not None:
+                self.animations = bool(animations)
 
     def snapshot(self) -> dict:
         with self._lock:
@@ -378,6 +460,8 @@ class PhoneControl:
                 "label": line_label(self.line, self.mode),
                 "status": self.status,
                 "mode": self.mode,
+                "departures": list(self.departures),
+                "animations": self.animations,
             }
 
     def press(self, key: str) -> bool:

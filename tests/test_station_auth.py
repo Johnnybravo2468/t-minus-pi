@@ -189,7 +189,7 @@ def test_station_control_works_once_signed_in():
         status, _r, body = call(port, "GET", "/", headers=auth)
         page = body.decode("utf-8")
         assert status == 200
-        for text in ("Next station", "Previous station", "Next line", "Subway", "Bus"):
+        for text in ("Next station", "Previous station", "Next line", "Subway", "Bus", "Preview arrival"):
             assert text in page
 
         status, _r, body = call(port, "GET", "/api/state", headers=auth)
@@ -200,11 +200,17 @@ def test_station_control_works_once_signed_in():
             "label": "Green D",
             "status": "",
             "mode": "rail",
+            "departures": [],
+            "animations": True,
         }
 
         status, _r, _b = call(port, "POST", "/api/action", body=b'{"key": "t"}', headers=auth)
         assert status == 204
         assert commands.get_nowait() == "t"
+
+        status, _r, _b = call(port, "POST", "/api/action", body=b'{"key": "v"}', headers=auth)
+        assert status == 204
+        assert commands.get_nowait() == "v"
 
         status, _r, _b = call(port, "POST", "/api/action", body=b'{"key": "q"}', headers=auth)
         assert status == 400

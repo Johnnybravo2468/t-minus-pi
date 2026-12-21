@@ -10,7 +10,7 @@ The pipeline is MBTA API, then `MBTAClient`, then `transit_service`, then `Stati
 
 ### What the board shows
 
-The station name is drawn in that line's color. Every Green stop includes the branch being cycled, so Fenway reads `Fenway (D)` and the D copy of a trunk stop reads `Park Street (D)` (Trunk stops define stations which service multiple branches of the green line). The clock in the top right is white, in 12-hour time. Below that are inbound and outbound departure estimates.
+The station name is drawn in that line's color. Every Green stop includes the branch being cycled, so Fenway reads `Fenway (D)` and the D copy of a trunk stop reads `Park Street (D)` (Trunk stops define stations which service multiple branches of the green line). The clock in the top right is white, in 12-hour time. Below that are inbound and outbound departure estimates. A prediction at 0 minutes reads `ARR`. When a watched departure first reaches `ARR`, and arrival animations are on, the board keeps the station name and clock, hides the departure rows, shows a caption such as `INBOUND TRAIN ARRIVING`, and sends a train or bus across twice, ending when the last pixel of the second pass leaves the screen. The departure board comes back as soon as that last pixel is gone. Inbound travel is left to right. Outbound travel is right to left. If both directions arrive together, inbound plays first.
 
 Green B, C, D, and E each cycle as their own line, the same way Red, Orange, and Blue do. "Next" and "previous" button callbacks in the UI stay on the current line. A trunk Green stop is stored once per branch. Each copy lists every branch that serves it, so the board merges those trains.
 
@@ -45,7 +45,7 @@ While the service is running, connect to the same WiFi network as the Pi and ope
 http://t-minus-pi.local:8080
 ```
 
-The page shows the stop that is on the board, the line in plain words (`Green D`, `Route 47`), and a fault code when a refresh fails. Subway and Bus switch modes. The other buttons are "previous [station]", "next [station]", and "next line". In bus mode those read "Previous stop", "Next stop", and "Next route".
+The page shows the stop that is on the board, the line in plain words (`Green D`, `Route 47`), a fault code when a refresh fails, and the inbound and outbound ETAs. Subway and Bus switch modes. The other buttons are "previous [station]", "next [station]", and "next line". In bus mode those read "Previous stop", "Next stop", and "Next route". Preview arrival plays the LED animation even when automatic arrivals are off. Animations on/off sits beside that button, starts on, and keeps the last choice after a restart.
 
 `t-minus-pi.local` is announced only while the program is running. If the phone cannot open that name, the numeric address printed at startup still works. On the Pi:
 

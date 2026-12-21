@@ -65,6 +65,13 @@ from src.input_controller import (
     SimulatedInputController,
     TOGGLE,
 )
+from src.arrival_animation import (
+    FRAME_SECONDS,
+    ArrivalAnimator,
+    board_color,
+    phone_departures,
+    render_arrival_frame,
+)
 from src.led_matrix import WHITE, PixelMatrix, color_for_line, render_station_board
 from src.line_stations import build_all_line_stations, build_bus_stations
 from src.mbta_client import MBTAClient
@@ -294,6 +301,11 @@ _LAST_STATUS = ""
 _PRINTED_STATUS: str | None = None
 # Phone page state. None until the local web server starts.
 _PHONE: PhoneControl | None = None
+_ANIMATOR = ArrivalAnimator()
+_LAST_DEPARTURES: list = []
+_LAST_HEADER = ""
+_LAST_LINE_HINT = ""
+_LAST_STATION_ID = ""
 
 
 def _set_status(status: str) -> None:
@@ -332,24 +344,76 @@ async def _get_departures(client: MBTAClient, station, header_name: str):
     return cached[1] if cached else departures
 
 
+def _remember_board(manager: StationManager, header_name: str, departures) -> None:
+    global _LAST_DEPARTURES, _LAST_HEADER, _LAST_LINE_HINT, _LAST_STATION_ID
+    station = manager.current_station()
+    _LAST_DEPARTURES = list(departures or [])
+    _LAST_HEADER = header_name
+    _LAST_LINE_HINT = _line_family(station)
+    _LAST_STATION_ID = station.id
+
+
+def _observe_arrivals(manager: StationManager) -> None:
+    station = manager.current_station()
+    hint = _line_family(station)
+    _ANIMATOR.observe(
+        station.id,
+        _LAST_DEPARTURES,
+        hint,
+        bus=hint.startswith("BUS"),
+        color=board_color(hint, _LAST_DEPARTURES),
+    )
+
+
+def _draw_board(display: RaspberryPiLEDDisplay, manager: StationManager) -> None:
+    """Push either the arrival animation or the normal departure board."""
+    cue = _ANIMATOR.current
+    if cue is not None:
+        matrix = PixelMatrix(display.width, display.height)
+        render_arrival_frame(
+            matrix,
+            cue,
+            _ANIMATOR.progress(),
+            station_name=_LAST_HEADER,
+            clock=format_clock(),
+            line_color=board_color(_LAST_LINE_HINT, _LAST_DEPARTURES),
+        )
+        display.render(matrix)
+        if _ANIMATOR.tick():
+            _publish_phone(manager)
+            return
+        # The last pixel has left. Put the departure board back immediately
+        # instead of waiting for the next 15-second refresh.
+    display.render(
+        build_board(
+            display,
+            _LAST_HEADER or station_header_name(manager.current_station()),
+            _LAST_DEPARTURES,
+            status=_LAST_STATUS,
+            clock=format_clock(),
+            line_hint=_LAST_LINE_HINT or _line_family(manager.current_station()),
+        )
+    )
+    _publish_phone(manager)
+
+
+async def _refresh_data(
+    client: MBTAClient, manager: StationManager
+) -> None:
+    """Fetch live data for the selected station and watch for new arrivals."""
+    station = manager.current_station()
+    header_name = station_header_name(station)
+    departures = await _get_departures(client, station, header_name.split(" (")[0])
+    _remember_board(manager, header_name, departures)
+    _observe_arrivals(manager)
+
+
 async def _render_current(
     client: MBTAClient, display: RaspberryPiLEDDisplay, manager: StationManager
 ) -> None:
     """Fetch live data for the selected station and push it to the panel."""
-    station = manager.current_station()
-    header_name = station_header_name(station)
-    departures = await _get_departures(client, station, header_name.split(" (")[0])
-    display.render(
-        build_board(
-            display,
-            header_name,
-            departures,
-            status=_LAST_STATUS,
-            clock=format_clock(),
-            line_hint=_line_family(station),
-        )
-    )
-    _publish_phone(manager)
+    await _refresh_data(client, manager)
+    _draw_board(display, manager)
 
 
 def _publish_phone(manager: StationManager) -> None:
@@ -362,7 +426,24 @@ def _publish_phone(manager: StationManager) -> None:
         manager.current_line(),
         _LAST_STATUS,
         manager.service_mode(),
+        departures=phone_departures(_LAST_DEPARTURES),
+        animations=_ANIMATOR.enabled,
     )
+
+
+def _handle_animation_key(key: str, manager: StationManager) -> bool:
+    """Preview or toggle animations. Returns True when the key was consumed."""
+    if key == "v":
+        hint = _LAST_LINE_HINT or _line_family(manager.current_station())
+        _ANIMATOR.request_preview(
+            bus=hint.startswith("BUS"),
+            color=board_color(hint, _LAST_DEPARTURES),
+        )
+        return True
+    if key == "e":
+        _ANIMATOR.toggle()
+        return True
+    return False
 
 
 def _start_phone(args: argparse.Namespace, commands: queue.Queue) -> None:
@@ -424,23 +505,40 @@ async def _run_loop(args: argparse.Namespace) -> None:
 
     try:
         await refresh()
+        if args.once:
+            return
+        next_refresh = monotonic() + args.interval
         while True:
-            if args.once:
-                break
+            wait = FRAME_SECONDS if _ANIMATOR.playing else min(0.25, max(0.05, next_refresh - monotonic()))
             try:
-                line = await _read_command(commands, args.interval)
+                line = await _read_command(commands, wait)
             except EOFError:
                 break
             if line:
-                action = apply_interactive_key(str(line).strip().lower(), inputs)
+                key = str(line).strip().lower()
+                if _handle_animation_key(key, manager):
+                    _draw_board(display, manager)
+                    continue
+                action = apply_interactive_key(key, inputs)
                 if action == "quit":
                     break
                 if action != "unknown":
+                    _ANIMATOR.cancel()
                     await refresh()
+                    next_refresh = monotonic() + args.interval
                 continue
-            if args.rotate:
-                manager.next_station()
-            await refresh()
+            was_playing = _ANIMATOR.playing
+            _observe_arrivals(manager)
+            if _ANIMATOR.playing or was_playing:
+                _draw_board(display, manager)
+            if monotonic() >= next_refresh:
+                if args.rotate:
+                    manager.next_station()
+                    _ANIMATOR.cancel()
+                await refresh()
+                next_refresh = monotonic() + args.interval
+            elif not _ANIMATOR.playing:
+                _publish_phone(manager)
     finally:
         await client.aclose()
         display.clear()
@@ -520,7 +618,8 @@ async def _run_interactive(args: argparse.Namespace) -> None:
     _start_phone(args, commands)
 
     async def read_line(interval: float):
-        return await _read_command(commands, interval)
+        wait = FRAME_SECONDS if _ANIMATOR.playing else min(0.25, interval)
+        return await _read_command(commands, wait)
 
     async def render() -> None:
         await _ensure_full_catalog(args, client, manager)
@@ -528,7 +627,37 @@ async def _run_interactive(args: argparse.Namespace) -> None:
 
     try:
         await render()
-        await _interactive_loop(manager, inputs, args.interval, read_line, render)
+        print(KEY_HELP)
+        next_refresh = monotonic() + args.interval
+        while True:
+            try:
+                line = await read_line(args.interval)
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return
+            if line is None:
+                was_playing = _ANIMATOR.playing
+                _observe_arrivals(manager)
+                if _ANIMATOR.playing or was_playing:
+                    _draw_board(display, manager)
+                if monotonic() >= next_refresh:
+                    await render()
+                    next_refresh = monotonic() + args.interval
+                continue
+            key = line.strip().lower()
+            if _handle_animation_key(key, manager):
+                _draw_board(display, manager)
+                continue
+            action = apply_interactive_key(key, inputs)
+            if action == "quit":
+                return
+            if action == "unknown":
+                print("  (unknown key)")
+                continue
+            _ANIMATOR.cancel()
+            await render()
+            next_refresh = monotonic() + args.interval
+            print(f"  {manager.current_station().name}")
     finally:
         await client.aclose()
         display.clear()
