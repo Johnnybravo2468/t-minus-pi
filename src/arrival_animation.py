@@ -33,12 +33,22 @@ DEFAULT_SETTINGS_PATH = Path(".t-minus-pi-animations.json")
 # Simple side-view sprites. `#` is body, `o` is a window, `.` is empty.
 # Drawn facing right; outbound plays flip them.
 _TRAIN = (
-    "....############################....",
-    "..############################oo##..",
-    ".##oo##oo##oo####oo##oo##oo##oo##oo#",
-    "####################################",
-    "#..###..###.........###..###.......#",
-    "...###..###.........###..###........",
+    "....########################",
+    "..##########################",
+    ".###########################",
+    "############################",
+    "##oooo###oooo###oooo###oooo#",
+    "##oooo###oooo###oooo###oooo#",
+    "##oooo###oooo###oooo###oooo#",
+    "##oooo###oooo###oooo###oooo#",
+    "############################",
+    "############################",
+    "############################",
+    "#..........................#",
+    "##..#####..........#####..##",
+    "##..#####..........#####..##",
+    "....#####..........#####....",
+    ".....###............###.....",
 )
 _BUS = (
     "....########################....",
@@ -252,7 +262,9 @@ def render_arrival_frame(
         x = int(-sprite_w + progress * travel)
     else:
         x = int(width - progress * travel)
-    y = max(CELL_HEIGHT * (0 if cue.preview else 3), (height - sprite_h) // 2)
+    # Keep a tall train below the header and caption on an automatic play.
+    min_y = 0 if cue.preview else CELL_HEIGHT * 2 + 2
+    y = max(min_y, (height - sprite_h) // 2)
     _blit_sprite(matrix, sprite, x, y, cue.color)
 
 
