@@ -135,6 +135,14 @@ def test_preview_clears_the_header_and_moves_left_to_right():
 
     assert leftmost(late) > leftmost(early)
 
+    from src.arrival_animation import pass_progress
+
+    assert pass_progress(0.0) == 0.0
+    assert pass_progress(0.25) == 0.5
+    assert pass_progress(0.5) == 0.0
+    assert pass_progress(0.75) == 0.5
+    assert pass_progress(1.0) == 1.0
+
 
 def test_auto_play_keeps_the_header():
     from src.arrival_animation import ArrivalCue
@@ -161,7 +169,10 @@ def test_play_ends_when_the_train_leaves_the_board(tmp_path: Path):
     animator._arm_duration()
     animator._started = 10.0
     duration = play_duration(cue)
-    assert duration < 5.0
+    one_pass = duration / 2
+    assert one_pass < 5.0
+    # Still playing after the first crossing, done after the second.
+    assert animator.tick(10.0 + one_pass + 0.01) is True
     assert animator.tick(10.0 + duration - 0.01) is True
     assert animator.tick(10.0 + duration) is False
 

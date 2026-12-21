@@ -1,8 +1,8 @@
 """Arrival animations for the LED board.
 
 When a departure first reaches 0 minutes, the board can hide the inbound and
-outbound rows and send a train or bus across the panels. The play ends as
-soon as the last pixel leaves the screen. Station Control can also preview
+outbound rows and send a train or bus across the panels twice. The play ends
+as soon as the last pixel of the second pass leaves the screen. Station Control can also preview
 that motion, and can turn the automatic plays off. The on/off choice is
 stored so a restart keeps it.
 """
@@ -31,6 +31,7 @@ RGB = Tuple[int, int, int]
 # Cruise speed for the crossing. Duration is travel distance over this speed,
 # so the play stops when the last pixel leaves instead of padding to 5 seconds.
 PIXELS_PER_SECOND = 72.0
+PASSES = 2
 FRAME_SECONDS = 0.05
 DEFAULT_BOARD_WIDTH = 128
 DEFAULT_SETTINGS_PATH = Path(".t-minus-pi-animations.json")
@@ -127,9 +128,16 @@ def sprite_for(cue: "ArrivalCue") -> tuple[str, ...]:
 
 
 def play_duration(cue: "ArrivalCue", board_width: int = DEFAULT_BOARD_WIDTH) -> float:
-    """Seconds needed for the vehicle to enter and fully leave the board."""
+    """Seconds needed for the vehicle to cross the board ``PASSES`` times."""
     sprite_w = len(sprite_for(cue)[0])
-    return (board_width + sprite_w) / PIXELS_PER_SECOND
+    return PASSES * (board_width + sprite_w) / PIXELS_PER_SECOND
+
+
+def pass_progress(progress: float) -> float:
+    """Map overall progress onto the current crossing, ending fully off-screen."""
+    if progress >= 1.0:
+        return 1.0
+    return (max(0.0, progress) * PASSES) % 1.0
 
 
 def caption_lines(text: str) -> tuple[str, ...]:
@@ -287,7 +295,7 @@ class ArrivalAnimator:
         if self.current is None:
             return False
         clock = monotonic() if now is None else now
-        # progress 1 means the last pixel has just left the board.
+        # progress 1 means the last pixel of the final pass has left the board.
         if self.progress(clock) >= 1.0:
             self.current = None
             self._start_next(clock)
@@ -344,10 +352,11 @@ def render_arrival_frame(
     sprite_w = len(sprite[0])
     sprite_h = len(sprite)
     travel = width + sprite_w
+    crossing = pass_progress(progress)
     if facing_right:
-        x = int(-sprite_w + progress * travel)
+        x = int(-sprite_w + crossing * travel)
     else:
-        x = int(width - progress * travel)
+        x = int(width - crossing * travel)
     # Keep a tall train below the header and caption on an automatic play.
     min_y = 0 if cue.preview else caption_bottom + 2
     y = max(min_y, (height - sprite_h) // 2)
