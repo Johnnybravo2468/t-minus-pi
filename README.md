@@ -4,9 +4,9 @@ T-Minus-Pi is designed as a glanceable departure dashboard for the T, displayed 
 
 ## Hardware setup and program auto
 
-Two chained 64x64 RGB panels sit on an Adafruit Triple Bonnet on a Raspberry Pi 4. On boot, a `t-minus-pi-led` service starts the board as root, loads every subway line, and opens the live data for the Fenway stop on the D branch of the Green Line. It asks the MBTA API for predictions and draws them about every 15 seconds. The phone page starts with the board.
+Two chained 64x64 RGB panels sit on an Adafruit Triple Bonnet on a Raspberry Pi 4. On boot, a `t-minus-pi-led` service starts the board as root, loads every subway line, and opens the live data for the Fenway stop on the D branch of the Green Line. It asks the MBTA API for predictions and draws them about every 15 seconds. The Station Control UI starts with the board.
 
-The pipeline is MBTA API, then `MBTAClient`, then `transit_service`, then `StationManager` for which stop is selected, then `render_station_board`, then `RaspberryPiLEDDisplay`. Phone taps enter through the same button events as the keyboard (`src/phone_control.py`, `src/app_controller.py`).
+The pipeline is MBTA API, then `MBTAClient`, then `transit_service`, then `StationManager` for which stop is selected, then `render_station_board`, then `RaspberryPiLEDDisplay`. Station Control UI taps enter through the same button events as the keyboard (`src/phone_control.py`, `src/app_controller.py`).
 
 ### What the board shows
 
@@ -37,7 +37,7 @@ Bus is a separate mode. The stops live in `BUS_STOPS` in `src/line_stations.py`.
 
 Bus names are white, with the route number at the end. Next and previous move along that route. Next route moves to the next bus route. Pressing Subway returns to the subway stop that was on screen.
 
-### Local URL for handheld control of the displayed station
+### Station Control UI
 
 While the service is running, connect to the same WiFi network as the Pi and open:
 
@@ -47,17 +47,17 @@ http://t-minus-pi.local:8080
 
 The page shows the stop that is on the board, the line in plain words (`Green D`, `Route 47`), and a fault code when a refresh fails. Subway and Bus switch modes. The other buttons are "previous [station]", "next [station]", and "next line". In bus mode those read "Previous stop", "Next stop", and "Next route".
 
-`t-minus-pi.local` is announced only while the program is running. If the phone cannot open that name, the numeric address printed at startup still works. On the Pi:
+`t-minus-pi.local` is announced only while the program is running. If a browser cannot open that name, the numeric address printed at startup still works. On the Pi:
 
 ```bash
 journalctl -u t-minus-pi-led -n 40 --no-pager
 ```
 
-Look for `Phone controls:` or `Current address:`.
+Look for `Station Control UI:` or `Current address:`.
 
 ### SSH, stop, update, and troubleshooting
 
-While the board program is running, SSH with the same name as the phone page:
+While the board program is running, SSH with the same name as the Station Control UI:
 
 ```bash
 ssh johnnybravo2468@t-minus-pi.local
@@ -65,7 +65,7 @@ ssh johnnybravo2468@t-minus-pi.local
 
 *For John H's config only*: The account is `johnnybravo2468`. The repo is `/home/johnnybravo2468/t-minus-pi`. If that name does not resolve, use the Pi's `192.168.0.x` address from the router.
 
-The display is the `t-minus-pi-led` service. Stopping it turns the panels off and takes the phone page down:
+The display is the `t-minus-pi-led` service. Stopping it turns the panels off and takes the Station Control UI down:
 
 ```bash
 sudo systemctl stop t-minus-pi-led
@@ -112,7 +112,7 @@ sudo systemctl enable --now t-minus-pi-led
 
 Turn boot startup off with `sudo systemctl disable --now t-minus-pi-led`.
 
-If a power cycle leaves the panels dark and the phone page does not open, the service is stopped or it exited. `t-minus-pi.local` is down with the board, so SSH with the Pi's `192.168.0.x` address from the router and check:
+If a power cycle leaves the panels dark and the Station Control UI does not open, the service is stopped or it exited. `t-minus-pi.local` is down with the board, so SSH with the Pi's `192.168.0.x` address from the router and check:
 
 ```bash
 systemctl status t-minus-pi-led --no-pager

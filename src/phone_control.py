@@ -1,10 +1,10 @@
-"""Phone controls for the LED board on the local network.
+"""Station Control UI for the LED board on the local network.
 
 A small web page has the same buttons as the keyboard: previous, next, and
 next line, plus a subway/bus switch. The labels follow whichever mode is on
-screen. While the program is running the page answers at one
+screen. While the program is running the Station Control UI answers at one
 fixed name, ``http://t-minus-pi.local:8080``, even when the Pi's numeric
-address changes. Any phone on the same network can open it. Nothing here is
+address changes. Any browser on the same network can open it. Nothing here is
 exposed beyond that network by itself.
 """
 
@@ -493,7 +493,7 @@ def start_phone_server(
     host: str = "0.0.0.0",
     port: int = 8080,
 ) -> Optional[ThreadingHTTPServer]:
-    """Serve the button page in a background thread. Returns None if the port is taken."""
+    """Serve the Station Control UI in a background thread. Returns None if the port is taken."""
 
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, fmt: str, *args) -> None:
@@ -537,7 +537,7 @@ def start_phone_server(
     try:
         server = ThreadingHTTPServer((host, port), Handler)
     except OSError as exc:
-        print(f"Phone controls did not start: {exc}", flush=True)
+        print(f"Station Control UI did not start: {exc}", flush=True)
         return None
     threading.Thread(target=server.serve_forever, name="led-phone", daemon=True).start()
     return server
