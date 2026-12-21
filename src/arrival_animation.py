@@ -1,9 +1,10 @@
 """Arrival animations for the LED board.
 
 When a departure first reaches 0 minutes, the board can hide the inbound and
-outbound rows for about five seconds and send a train or bus across the
-panels. Station Control can also preview that motion, and can turn the
-automatic plays off. The on/off choice is stored so a restart keeps it.
+outbound rows and send a train or bus across the panels. The play ends as
+soon as the last pixel leaves the screen. Station Control can also preview
+that motion, and can turn the automatic plays off. The on/off choice is
+stored so a restart keeps it.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from typing import Iterable, List, Optional, Sequence, Tuple
 from src.led_matrix import (
     AMBER,
     CELL_HEIGHT,
+    CELL_WIDTH,
     WHITE,
     PixelMatrix,
     _abbreviate,
@@ -26,8 +28,11 @@ from src.transit_model import Departure
 
 RGB = Tuple[int, int, int]
 
-ANIMATION_SECONDS = 5.0
+# Cruise speed for the crossing. Duration is travel distance over this speed,
+# so the play stops when the last pixel leaves instead of padding to 5 seconds.
+PIXELS_PER_SECOND = 72.0
 FRAME_SECONDS = 0.05
+DEFAULT_BOARD_WIDTH = 128
 DEFAULT_SETTINGS_PATH = Path(".t-minus-pi-animations.json")
 
 # Simple side-view sprites. `#` is body, `o` is a window, `.` is empty.
@@ -110,16 +115,42 @@ def eta_label(departure: Departure) -> str:
 
 
 def arrival_caption(line_hint: str, direction: str, bus: bool = False) -> str:
-    """Short caption that fits the 128-pixel board, such as ``GREEN D IN ARR``."""
-    way = "IN" if direction == "Inbound" else "OUT"
+    """Plain arrival caption, such as ``INBOUND TRAIN ARRIVING``."""
+    way = "INBOUND" if direction == "Inbound" else "OUTBOUND"
     hint = (line_hint or "").upper()
-    if bus or hint.startswith("BUS"):
-        number = hint.split("-", 1)[1] if "-" in hint else ""
-        return f"BUS {number} {way} ARR".replace("  ", " ").strip()
-    if hint.startswith("GREEN-") and len(hint) >= 7:
-        return f"GREEN {hint[-1]} {way} ARR"
-    family = hint.split("-", 1)[0] or "TRAIN"
-    return f"{family} {way} ARR"
+    vehicle = "BUS" if bus or hint.startswith("BUS") else "TRAIN"
+    return f"{way} {vehicle} ARRIVING"
+
+
+def sprite_for(cue: "ArrivalCue") -> tuple[str, ...]:
+    return _BUS if cue.bus else _TRAIN
+
+
+def play_duration(cue: "ArrivalCue", board_width: int = DEFAULT_BOARD_WIDTH) -> float:
+    """Seconds needed for the vehicle to enter and fully leave the board."""
+    sprite_w = len(sprite_for(cue)[0])
+    return (board_width + sprite_w) / PIXELS_PER_SECOND
+
+
+def caption_lines(text: str) -> tuple[str, ...]:
+    """Keep the full phrase readable on a 128-pixel board."""
+    label = (text or "").upper()
+    if not label:
+        return ()
+    if len(label) * CELL_WIDTH - 1 <= 128:
+        return (label,)
+    if label.endswith(" TRAIN ARRIVING"):
+        return (label[: -len(" ARRIVING")], "ARRIVING")
+    return (label,)
+
+
+def draw_caption(matrix: PixelMatrix, text: str, y: int, color: RGB) -> int:
+    """Draw a caption and return the y just below the last line."""
+    cursor_y = y
+    for line in caption_lines(text):
+        matrix.draw_text(0, cursor_y, line, color)
+        cursor_y += CELL_HEIGHT
+    return cursor_y
 
 
 def departure_key(departure: Departure) -> tuple:
@@ -162,10 +193,11 @@ class ArrivalAnimator:
         self,
         enabled: Optional[bool] = None,
         settings_path: Path = DEFAULT_SETTINGS_PATH,
-        duration: float = ANIMATION_SECONDS,
+        duration: Optional[float] = None,
     ):
         self.settings_path = settings_path
-        self.duration = duration
+        self._fixed_duration = duration
+        self.duration = duration or 0.0
         self.enabled = load_animations_enabled(settings_path) if enabled is None else enabled
         self.station_id = ""
         self._seen: set[tuple] = set()
@@ -205,6 +237,7 @@ class ArrivalAnimator:
             color=color,
             preview=True,
         )
+        self._arm_duration()
         self._started = monotonic()
         return True
 
@@ -254,7 +287,8 @@ class ArrivalAnimator:
         if self.current is None:
             return False
         clock = monotonic() if now is None else now
-        if clock - self._started >= self.duration:
+        # progress 1 means the last pixel has just left the board.
+        if self.progress(clock) >= 1.0:
             self.current = None
             self._start_next(clock)
         return self.current is not None
@@ -269,7 +303,17 @@ class ArrivalAnimator:
         if self.current is not None or not self._queue:
             return
         self.current = self._queue.pop(0)
+        self._arm_duration()
         self._started = monotonic() if now is None else now
+
+    def _arm_duration(self) -> None:
+        if self.current is None:
+            return
+        self.duration = (
+            self._fixed_duration
+            if self._fixed_duration is not None
+            else play_duration(self.current)
+        )
 
 
 def render_arrival_frame(
@@ -289,10 +333,11 @@ def render_arrival_frame(
         matrix.draw_text(0, 0, _abbreviate(station_name, max(name_cols, 1)), line_color)
         if clock:
             matrix.draw_text_right(right_x, 0, clock, WHITE)
+        caption_bottom = CELL_HEIGHT
         if cue.caption:
-            matrix.draw_text(0, CELL_HEIGHT, cue.caption, AMBER)
+            caption_bottom = draw_caption(matrix, cue.caption, CELL_HEIGHT, AMBER)
 
-    sprite = _BUS if cue.bus else _TRAIN
+    sprite = sprite_for(cue)
     facing_right = cue.preview or cue.direction == "Inbound"
     if not facing_right:
         sprite = tuple(row[::-1] for row in sprite)
@@ -304,7 +349,7 @@ def render_arrival_frame(
     else:
         x = int(width - progress * travel)
     # Keep a tall train below the header and caption on an automatic play.
-    min_y = 0 if cue.preview else CELL_HEIGHT * 2 + 2
+    min_y = 0 if cue.preview else caption_bottom + 2
     y = max(min_y, (height - sprite_h) // 2)
     _blit_sprite(matrix, sprite, x, y, cue.color)
 

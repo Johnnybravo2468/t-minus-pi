@@ -55,10 +55,10 @@ def test_board_draws_arr_instead_of_zero():
 
 
 def test_captions_fit_the_line_and_mode():
-    assert arrival_caption("GREEN-D", "Inbound") == "GREEN D IN ARR"
-    assert arrival_caption("GREEN-D", "Outbound") == "GREEN D OUT ARR"
-    assert arrival_caption("RED", "Inbound") == "RED IN ARR"
-    assert arrival_caption("BUS-47", "Outbound", bus=True) == "BUS 47 OUT ARR"
+    assert arrival_caption("GREEN-D", "Inbound") == "INBOUND TRAIN ARRIVING"
+    assert arrival_caption("GREEN-D", "Outbound") == "OUTBOUND TRAIN ARRIVING"
+    assert arrival_caption("RED", "Inbound") == "INBOUND TRAIN ARRIVING"
+    assert arrival_caption("BUS-47", "Outbound", bus=True) == "OUTBOUND BUS ARRIVING"
 
 
 def test_first_sighting_does_not_count_as_a_transition(tmp_path: Path):
@@ -80,7 +80,7 @@ def test_inbound_plays_before_outbound_on_the_same_refresh(tmp_path: Path):
     assert animator.playing is True
     assert animator.current is not None
     assert animator.current.direction == "Inbound"
-    assert animator.current.caption == "GREEN D IN ARR"
+    assert animator.current.caption == "INBOUND TRAIN ARRIVING"
     animator.current = None
     animator._start_next()
     assert animator.current is not None
@@ -139,7 +139,7 @@ def test_preview_clears_the_header_and_moves_left_to_right():
 def test_auto_play_keeps_the_header():
     from src.arrival_animation import ArrivalCue
 
-    cue = ArrivalCue("Inbound", "GREEN D IN ARR", False, GREEN, preview=False)
+    cue = ArrivalCue("Inbound", "INBOUND TRAIN ARRIVING", False, GREEN, preview=False)
     matrix = PixelMatrix(128, 64)
     render_arrival_frame(matrix, cue, 0.4, "Fenway (D)", "1:05 PM", GREEN)
     header = [
@@ -150,6 +150,20 @@ def test_auto_play_keeps_the_header():
     ]
     assert GREEN in header
     assert WHITE in header
+
+
+def test_play_ends_when_the_train_leaves_the_board(tmp_path: Path):
+    from src.arrival_animation import ArrivalCue, play_duration
+
+    animator = ArrivalAnimator(enabled=True, settings_path=tmp_path / "anim.json")
+    cue = ArrivalCue("Inbound", "INBOUND TRAIN ARRIVING", False, GREEN)
+    animator.current = cue
+    animator._arm_duration()
+    animator._started = 10.0
+    duration = play_duration(cue)
+    assert duration < 5.0
+    assert animator.tick(10.0 + duration - 0.01) is True
+    assert animator.tick(10.0 + duration) is False
 
 
 def test_phone_departures_mark_arrivals():
